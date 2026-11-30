@@ -13,7 +13,7 @@
 
 | 版本 | 内容 | Schema 文件 | 表 |
 |---|---|---|---|
-| `V44` | 商家收单开通 | `84-Payment-Merchant-Onboarding-Schema-v0.1.sql` | `payment_merchant_onboarding`, `payment_merchant_onboarding_audit` |
+| `V44` | 商家收单开通 | `85-Payment-Merchant-Onboarding-Schema-v0.1.sql` | `payment_merchant_onboarding`, `payment_merchant_onboarding_audit` |
 
 ## 2. RBAC 动作码
 
@@ -339,5 +339,5 @@ JSON 或比例格式错误则启动失败。
 - 31 号私有素材：新增用途 `MERCHANT_ONBOARDING_ATTACHMENT`，仅允许 `PLATFORM_OPERATOR` 上传、归属商家主体用户，其余安全链不变。
 - 商家域内部 API：新增 `MerchantAcquiringFactsApi`（商家档案、入驻审核、协议签署、类型、城市、主体用户），不新增 HTTP。
 - RBAC：新增动作码 `settlement.onboarding.write`、`settlement.onboarding.read-sensitive`；超管默认拥有。
-- 部署：先执行 `78`～`84` 号 Schema（Runbook §3.2），再部署本版本；回调基址须外网可达并加入既有网关白名单。
+- 部署：先执行支付中心的 `78`～`83` 号与 `85` 号 Schema（`84` 号是商家优惠券的表，已随 #236 执行；清单见 Runbook §3.2），再部署本版本；回调基址须外网可达并加入既有网关白名单。
 - 未同步项（如实披露）：11 号 OpenAPI 未登记本契约与 80 号契约的任何接口（既有缺口）；二期商家自助接口另行增补。

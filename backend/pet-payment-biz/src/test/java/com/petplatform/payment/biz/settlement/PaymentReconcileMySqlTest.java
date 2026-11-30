@@ -329,7 +329,7 @@ class PaymentReconcileMySqlTest {
                 "79-Payment-Settlement-Fallback-Schema-v0.1.sql",
                 "82-Payment-Reconcile-Schema-v0.1.sql",
                 "83-Payment-Merchant-Acquiring-Schema-v0.1.sql",
-                "84-Payment-Merchant-Onboarding-Schema-v0.1.sql");
+                "85-Payment-Merchant-Onboarding-Schema-v0.1.sql");
 
         final String name;
         final String baseUrl;

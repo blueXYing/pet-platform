@@ -876,7 +876,7 @@ class MerchantOnboardingMySqlTest {
                 "13-Async-Infra-Schema-v0.1.sql",
                 "78-Payment-Settlement-Schema-v0.1.sql",
                 "83-Payment-Merchant-Acquiring-Schema-v0.1.sql",
-                "84-Payment-Merchant-Onboarding-Schema-v0.1.sql");
+                "85-Payment-Merchant-Onboarding-Schema-v0.1.sql");
 
         final String name;
         final String baseUrl;
