@@ -22072,8 +22072,11 @@ components:
         coverUrlExpiresAt:
           type: string
           format: date-time
+          x-precision: milliseconds
           nullable: true
-          description: 封面地址的签名到期时刻（带偏移 ISO-8601）；到期后客户端不得继续使用该地址。
+          description: 封面地址的签名到期时刻；与其它 §3.7 时刻一样按毫秒精度输出（UTC）。取值来自服务模块预签名器
+            的整分时刻（3.3.1 服务封面 cover.coverUrlExpiresAt，原值为 …:00Z），在订单读侧统一渲染；
+            签名器给出无法解析的值时为 null（客户端据此忽略封面）。到期后客户端不得继续使用该地址。
         actions:
           $ref: '#/components/schemas/OrderActions'
     OrderActions:

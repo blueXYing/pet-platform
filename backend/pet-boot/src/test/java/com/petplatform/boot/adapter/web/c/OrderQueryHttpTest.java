@@ -289,7 +289,8 @@ class OrderQueryHttpTest {
         assertEquals(1, covers.reads);
         for (Map<String, Object> row : items(page)) {
             assertEquals("https://covers.example/1.png", row.get("coverUrl"));
-            assertEquals("2026-10-07T13:00:00Z", row.get("coverUrlExpiresAt"));
+            // The signer's whole-minute instant is rendered like every other §3.7 instant.
+            assertEquals("2026-10-07T13:00:00.000Z", row.get("coverUrlExpiresAt"));
             boolean snapshotted = row.get("orderId").equals(Long.toString(PENDING_SERVICE));
             assertEquals(snapshotted ? "专业美容套餐" : null, row.get("serviceName"));
             assertEquals(snapshotted ? "宠物美容" : null, row.get("categoryName"));
@@ -301,7 +302,20 @@ class OrderQueryHttpTest {
         assertEquals("宠物美容", detail.get("categoryName"));
         assertEquals("萌宠之家宠物店", detail.get("storeName"));
         assertEquals("https://covers.example/1.png", detail.get("coverUrl"));
-        assertEquals("2026-10-07T13:00:00Z", detail.get("coverUrlExpiresAt"));
+        assertEquals("2026-10-07T13:00:00.000Z", detail.get("coverUrlExpiresAt"));
+        // An offset form of the same instant normalizes to the same UTC rendering.
+        covers.visible.put(SERVICE, signed("2026-10-07T21:00:00+08:00"));
+        assertEquals("2026-10-07T13:00:00.000Z", items(orders.list(null, null, null,
+                request("GET", "/api/v1/c/orders", null))).get(8).get("coverUrlExpiresAt"));
+        // An unreadable signer value never reaches the wire: the address stays, the expiry is null
+        // (the C face then ignores the cover) — the strict client decoder must not be tripped.
+        covers.visible.put(SERVICE, signed("soon"));
+        Map<String, Object> unreadable = items(orders.list(null, null, null,
+                request("GET", "/api/v1/c/orders", null))).get(8);
+        assertEquals("https://covers.example/1.png", unreadable.get("coverUrl"));
+        assertNull(unreadable.get("coverUrlExpiresAt"));
+        assertEquals(12, items(orders.list(null, null, null,
+                request("GET", "/api/v1/c/orders", null))).size());
         // A service that is no longer visible and a failing read both degrade to null cover keys.
         covers.hidden.add(SERVICE);
         Map<String, Object> hidden = items(orders.list(null, null, null,
@@ -313,6 +327,15 @@ class OrderQueryHttpTest {
         covers.failing = true;
         assertNull(items(orders.list(null, null, null,
                 request("GET", "/api/v1/c/orders", null))).get(0).get("coverUrl"));
+    }
+
+    /** The seeded service's cover with the signer's own expiry text. */
+    private static com.petplatform.service.api.dto.ServiceSnapshotDTO signed(String expiresAt) {
+        return new com.petplatform.service.api.dto.ServiceSnapshotDTO(
+                Long.toString(SERVICE), Long.toString(MERCHANT), Long.toString(STORE), "专业美容套餐",
+                "9400000000000941", "宠物美容", new java.math.BigDecimal("128.00"), 60, null, null,
+                "asset-1", "https://covers.example/1.png", expiresAt,
+                "LIST", null, null, null, null, null);
     }
 
     /** Minimal ServiceQueryApi: only the consumer visibility read is real, the rest are unused. */

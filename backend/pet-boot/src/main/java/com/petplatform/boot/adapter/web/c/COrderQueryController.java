@@ -147,7 +147,7 @@ public class COrderQueryController {
             }
         }
         row.put("coverUrl", cover == null ? null : cover.coverUrl());
-        row.put("coverUrlExpiresAt", cover == null ? null : cover.coverUrlExpiresAt());
+        row.put("coverUrlExpiresAt", coverExpiry(cover == null ? null : cover.coverUrlExpiresAt()));
     }
 
     private ServiceSnapshotDTO visibleCover(String serviceId, QueryContext context) {
@@ -158,6 +158,24 @@ public class COrderQueryController {
         } catch (RuntimeException unavailable) {
             // NOT_FOUND (delisted/hidden) and DEPENDENCY_UNAVAILABLE alike: the order facts
             // above already succeeded and must never fail because a cover could not be read.
+            return null;
+        }
+    }
+
+    private static final java.time.format.DateTimeFormatter INSTANT =
+            new java.time.format.DateTimeFormatterBuilder().appendInstant(3).toFormatter();
+
+    /**
+     * The signer hands over a whole-minute UTC instant ("…T08:00:00Z"); the §3.7 wire renders
+     * every instant at millisecond precision, so the same instant is rendered the same way as
+     * the order timestamps. A value that cannot be read degrades to null (the client then
+     * ignores the cover) rather than shipping a timestamp the strict C decoder would reject.
+     */
+    private static String coverExpiry(String value) {
+        if (value == null) return null;
+        try {
+            return INSTANT.format(java.time.Instant.parse(value));
+        } catch (java.time.format.DateTimeParseException unreadable) {
             return null;
         }
     }
