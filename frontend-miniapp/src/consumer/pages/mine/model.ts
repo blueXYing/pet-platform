@@ -3,7 +3,11 @@
 import type { SilentLoginOutcome } from '../../../shared/silent-login'
 import { ORDER_LIST_STATUS_PARAM, type DisplayOrderStatus } from '../../orders/model'
 
-export type MineStats = Readonly<{ coupons: number | null; points: string | null }>
+// 统计条四格：优惠券 / 积分 / 收藏 / 足迹；null = 该格读取失败或未登录，页面显示"—"。
+// 收藏/足迹总数：CCR-C-FAVTRACK-001 D3（2026-12-01 产品负责人裁决回填），取 58号列表回执的 total。
+export type MineStats = Readonly<{
+  coupons: number | null; points: string | null; favorites: number | null; footprints: number | null
+}>
 
 export type MineCard =
   | Readonly<{ state: 'pending' }>
@@ -16,8 +20,14 @@ export type MineCardInput = Readonly<{
   nickname: string
   phoneMasked: string | null
   guideDismissed: boolean
-  stats: MineStats
+  /** 调用方可省略任一格（尚未取到）；投影里四格齐全，缺的读作 null。 */
+  stats: Partial<MineStats>
 }>
+
+const normalizeStats = (stats: Partial<MineStats>): MineStats => ({
+  coupons: stats.coupons ?? null, points: stats.points ?? null,
+  favorites: stats.favorites ?? null, footprints: stats.footprints ?? null,
+})
 
 export function mineCard(input: MineCardInput): MineCard {
   if (input.outcome === 'pending') return { state: 'pending' }
@@ -28,7 +38,7 @@ export function mineCard(input: MineCardInput): MineCard {
       state: 'authenticated',
       nickname: input.nickname.trim() || '宠友',
       phoneMasked: input.phoneMasked?.trim() || '',
-      stats: input.stats,
+      stats: normalizeStats(input.stats),
     }
   }
   if (input.outcome === 'phone-required') {

@@ -20,8 +20,12 @@ button { padding: 0; margin: 0; border: 0; border-radius: 0; background: transpa
 .svc-bg-cream { left: 0; top: 0; width: calc(var(--svc-unit) * 402); height: calc(var(--svc-unit) * 74); background: #fff6e5; }
 .svc-bg-flower { left: 0; top: calc(var(--svc-unit) * 13); width: calc(var(--svc-unit) * 402); height: calc(var(--svc-unit) * 787); }
 .svc-bg-base { left: 0; top: calc(var(--svc-unit) * 75); width: calc(var(--svc-unit) * 402); height: calc(var(--svc-unit) * 1231); background: #f8f5ee; }
-.svc-page .svc-fav-toggle { display: flex; align-items: center; justify-content: center; width: calc(var(--svc-unit) * 62); height: calc(var(--svc-unit) * 28); border-radius: calc(var(--svc-unit) * 14); background: #f0fbff; border: calc(var(--svc-unit) * 1) solid #5baae8; }
-.svc-fav-toggle text { font-size: calc(var(--svc-unit) * 11); line-height: calc(var(--svc-unit) * 16); color: #2f7fb8; }
+/* 收藏入口（2026-12-01 产品负责人验收：原 62x28 纯文字小钮不醒目）：导航右缘的 32 高胶囊 =
+   设计稿 128:3200 BUTTON-25 的实心爱心切图（#ff8e5d，原切图现已取到）+ 文案 13/500；未收藏白底
+   #5baae8 描边 #2f7fb8 字，已收藏 #5baae8 实底白字（爱心原色不变）。 */
+.svc-page .svc-fav-toggle { display: flex; align-items: center; justify-content: center; gap: calc(var(--svc-unit) * 4); height: calc(var(--svc-unit) * 32); padding: 0 calc(var(--svc-unit) * 12); border-radius: calc(var(--svc-unit) * 16); background: #ffffff; border: calc(var(--svc-unit) * 1) solid #5baae8; }
+.svc-fav-icon { flex-shrink: 0; width: calc(var(--svc-unit) * 16.25); height: calc(var(--svc-unit) * 15.03); }
+.svc-fav-toggle text { font-size: calc(var(--svc-unit) * 13); line-height: calc(var(--svc-unit) * 18); font-weight: 500; color: #2f7fb8; }
 .svc-page .svc-fav-toggle.is-on { background: #5baae8; border-color: #5baae8; }
 .svc-fav-toggle.is-on text { color: #ffffff; }
 .svc-banner { left: calc(var(--svc-unit) * 13); top: calc(var(--svc-unit) * 75); width: calc(var(--svc-unit) * 375); height: calc(var(--svc-unit) * 180); }

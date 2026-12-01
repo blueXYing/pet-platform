@@ -1,4 +1,4 @@
-import { Button, Text } from '@tarojs/components'
+import { Button, Image, Text } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { useEffect, useRef, useState } from 'react'
 import { integrationMessage } from '../../shared/consumer-api'
@@ -6,12 +6,13 @@ import { consumerApi } from '../../shared/consumer-runtime'
 import type { WorkspaceScope } from '../../shared/workspace'
 import { RealFavoriteFootprintRepository } from './repository'
 import type { TrackTargetType } from './model'
+import favoriteHeart from './assets/favorite-heart.svg'
 
 // 服务/门店详情页的收藏入口与足迹埋点（Contract 58，32号裁决第二节批次）。
-// 收藏入口按设计稿 128:3200 的行内 BUTTON-25（30x30 图标钮）落位在详情页导航右缘；
-// 该原稿 frame 无可用原切图（缓存 favtrack/img 为空），以官方色 chip 变体呈现
-// （#5baae8 实底=已收藏 / 描边=未收藏），偏差登记 20号 §4.13。浏览本身匿名（STR-D8），
-// 收藏与埋点都是登录态动作：匿名点击给登录引导；埋点失败不阻塞详情渲染（口径披露）。
+// 收藏入口落位在详情页导航右缘：设计稿 128:3200 BUTTON-25 的实心爱心切图（#ff8e5d）+ 文案
+// 「收藏 / 已收藏」的胶囊（2026-12-01 产品负责人验收：原纯文字小钮不醒目，且原切图现已取到，
+// 20号 §4.13 偏差 3 解除）。浏览本身匿名（STR-D8），收藏与埋点都是登录态动作：匿名点击给登录
+// 引导；埋点失败不阻塞详情渲染（口径披露）。
 
 type FavoriteState = 'unknown' | 'on' | 'off'
 
@@ -70,6 +71,7 @@ export function DetailFavoriteEntry({ targetType, targetId, preview, idPrefix, o
   return <Button id={`${idPrefix}-favorite`} className={`svc-fav-toggle${on ? ' is-on' : ''}`}
     hoverClass='none' disabled={busy} ariaLabel={on ? '取消收藏' : '收藏'}
     onClick={toggle}>
+    <Image className='svc-fav-icon' src={favoriteHeart} mode='aspectFit' />
     <Text>{on ? '已收藏' : '收藏'}</Text>
   </Button>
 }

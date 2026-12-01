@@ -8,6 +8,7 @@ import { RealProfileRepository } from '../../api/repositories'
 import { RealCouponPointsRepository } from '../../coupon-points/repository'
 import { RealPointsTaskRepository } from '../../points-tasks/repository'
 import { RealOrderReadRepository } from '../../orders/repository'
+import { RealFavoriteFootprintRepository } from '../../favtrack/repository'
 import { MerchantAdmissionRepository, MerchantApplicationRepository } from '../../../shared/merchant-repositories'
 import { RootTabBarSpacer } from '../../components/navigation/root-tab-bar-spacer'
 import { TabBar } from '../../components/navigation/tab-bar'
@@ -66,6 +67,7 @@ export default function MinePage() {
   const [couponPointsRepository] = useState(() => new RealCouponPointsRepository(consumerApi))
   const [pointsTaskRepository] = useState(() => new RealPointsTaskRepository(consumerApi))
   const [orderReadRepository] = useState(() => new RealOrderReadRepository(consumerApi))
+  const [favtrackRepository] = useState(() => new RealFavoriteFootprintRepository(consumerApi))
   const [admissionRepository] = useState(() => new MerchantAdmissionRepository(consumerApi))
   const [applicationRepository] = useState(() => new MerchantApplicationRepository(consumerApi))
   // 商家横幅（2026-11-19 用户裁决）：merchant-memberships 判定身份，已是商家显示「商家控制台」
@@ -108,10 +110,10 @@ export default function MinePage() {
       if (outcome === 'unavailable' && !explicitLogout.current) outcome = await consumerSession.ensure()
       let nickname = ''
       let phoneMasked: string | null = consumerApi.currentSession?.phoneMasked ?? null
-      let stats: MineStats = { coupons: null, points: null }
+      let stats: MineStats = { coupons: null, points: null, favorites: null, footprints: null }
       if (outcome === 'authenticated') {
-        // 六路读取失败均软降级（卡片仍可用）；会话过期由 ConsumerApi 401 自动恢复兜底。
-        const [profile, coupons, points, signIn, counts, membership, application] = await Promise.all([
+        // 各路读取失败均软降级（卡片仍可用）；会话过期由 ConsumerApi 401 自动恢复兜底。
+        const [profile, coupons, points, signIn, counts, membership, application, favorites, footprints] = await Promise.all([
           profileRepository.load().catch(() => null),
           couponPointsRepository.listCoupons('AVAILABLE', 1, 1).then(page => page.total).catch(() => null),
           couponPointsRepository.balance().then(value => value.balance).catch(() => null),
@@ -124,6 +126,10 @@ export default function MinePage() {
           // 入驻申请状态：已有申请（含审核中/已通过/需修改）时入口直达申请页，跳过服务类型
           // 选择前置；404（无申请）与读取失败均按无申请处理，申请页有准入兜底。
           applicationRepository.current().then(detail => detail.status).catch(() => null),
+          // 收藏/足迹总数（CCR-C-FAVTRACK-001 D3，2026-12-01 裁决回填）：pageSize=1 只取 58号列表的
+          // total（收藏不限目标类型）；单路失败为 null，该格显示"—"。
+          favtrackRepository.listFavorites(null, 1, 1).then(page => page.total).catch(() => null),
+          favtrackRepository.listFootprints(1, 1).then(page => page.total).catch(() => null),
         ])
         setIsMerchant(membership)
         setApplicationStatus(application)
@@ -136,7 +142,7 @@ export default function MinePage() {
         }
         nickname = profile?.nickname || ''
         if (profile?.phoneMasked) phoneMasked = profile.phoneMasked
-        stats = { coupons, points }
+        stats = { coupons, points, favorites, footprints }
       } else {
         setIsMerchant(null)
         setApplicationStatus(null)
@@ -263,16 +269,16 @@ export default function MinePage() {
               <Text className='mine-stat-value'>{card.stats.points === null ? '—' : card.stats.points}</Text>
               <Text className='mine-stat-label'>积分</Text>
             </Button>
-            {/* 收藏/足迹（contract 58，32号裁决第二节批次）：统计位维持"—"占位（D3 未裁决
-                回填总数），点击进入对应列表页。 */}
+            {/* 收藏/足迹（contract 58，32号裁决第二节批次）：显示本人收藏/足迹总数
+                （CCR-C-FAVTRACK-001 D3，2026-12-01 产品负责人裁决回填；读取失败显示"—"），点击进入对应列表页。 */}
             <Button id='mine-stat-favorites' className='mine-stat' hoverClass='none' onClick={() => open(hubFavorites.url)}>
               <View className='mine-stat-ico'><View className='mi-stat-collect' /></View>
-              <Text className='mine-stat-value'>—</Text>
+              <Text className='mine-stat-value'>{card.stats.favorites === null ? '—' : card.stats.favorites}</Text>
               <Text className='mine-stat-label'>收藏</Text>
             </Button>
             <Button id='mine-stat-footprints' className='mine-stat' hoverClass='none' onClick={() => open(hubFootprints.url)}>
               <View className='mine-stat-ico'><View className='mi-stat-footprint' /></View>
-              <Text className='mine-stat-value'>—</Text>
+              <Text className='mine-stat-value'>{card.stats.footprints === null ? '—' : card.stats.footprints}</Text>
               <Text className='mine-stat-label'>足迹</Text>
             </Button>
           </View>
