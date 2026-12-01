@@ -41,6 +41,11 @@ public final class OrderSnapshotWire {
         row.put("appointmentStart", instant(item.appointmentStart()));
         row.put("appointmentEnd", instant(item.appointmentEnd()));
         row.put("verifiedAt", instant(item.verifiedAt()));
+        // §3.7 amendment (CCR-C-ORDER-LIST-CARD-001): the placement-time snapshot labels the
+        // Figma 129:9946 card renders; null when the order has no service snapshot row.
+        row.put("serviceName", item.serviceName());
+        row.put("categoryName", item.categoryName());
+        row.put("storeName", item.storeName());
         Map<String, Object> actions = new LinkedHashMap<>();
         actions.put("canPay", item.actions().canPay());
         actions.put("canReschedule", item.actions().canReschedule());

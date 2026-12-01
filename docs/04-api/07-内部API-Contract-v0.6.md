@@ -740,6 +740,13 @@ CREATE_REFUND
 > HTTP Contract 10 §3.7 实现注记：40/46/47/48/49/50号与本号 §7.7），为读侧 UI 入口投影，
 > 写命令仍在各自内核守卫内复验。追加为尾部字段，既有调用方按位兼容。
 
+> **增补（2026-12-01，[CCR-C-ORDER-LIST-CARD-001](../../planning/ccr/CCR-C-ORDER-LIST-CARD-001.md)）**：
+> `OrderSnapshotDTO` 再追加尾字段 `String serviceName / String categoryName / String storeName`
+> ——下单时写入 `order_service_snapshot` 的展示标签，由 ORDER 域的 C 端两条读取
+> （`getOrder`/`listMyOrders`）随同一投影读出；订单没有快照行时为 `null`，商家/运营读取保持 `null`。
+> 不回读目录（服务事后改名不影响历史订单）。服务封面不在订单域内：由 HTTP 适配层经
+> `ServiceQueryApi.getVisibleService` 增补到 §3.7 线上（HTTP Contract 10 §3.7），不进入本 DTO。
+
 ```java
 public record OrderSnapshotDTO(
     String orderId,

@@ -40,6 +40,11 @@ public final class OrderQueryViewEntity {
     private String cancelReason;
     private Integer rescheduleCount;
     private Long version;
+    // Order's own service-snapshot labels (order_service_snapshot, unique per order); only the
+    // consumer reads join them in, the merchant/store reads leave them null.
+    private String serviceName;
+    private String categoryName;
+    private String storeName;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -103,4 +108,10 @@ public final class OrderQueryViewEntity {
     public void setRescheduleCount(Integer rescheduleCount) { this.rescheduleCount = rescheduleCount; }
     public Long getVersion() { return version; }
     public void setVersion(Long version) { this.version = version; }
+    public String getServiceName() { return serviceName; }
+    public void setServiceName(String serviceName) { this.serviceName = serviceName; }
+    public String getCategoryName() { return categoryName; }
+    public void setCategoryName(String categoryName) { this.categoryName = categoryName; }
+    public String getStoreName() { return storeName; }
+    public void setStoreName(String storeName) { this.storeName = storeName; }
 }

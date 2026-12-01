@@ -1,13 +1,13 @@
 /* C-004 切片（我的订单列表/详情，只读 + 核销码主入口）。设计源登记表 §3「我的」：
-   列表主稿 129:9946（2026-10-06 按线上版重做视觉：奶油导航区 #fff6e5 + #c0ecff 压线、#f0fbff
-   内容区、#eaf6f3 药丸 tab 容器 + #5baae8 激活胶囊、白卡 #c0ecff 描边 r13、状态徽标实心胶囊、
-   129:10252 深色胶囊 toast）；变体帧 237:860（待服务：页脚动作/二维码挂件，契约外不渲染）。
-   取色 = 该帧 REST 渲染图 PIL 行列扫描 + 节点 JSON fills 实测（#fff6e5/#c0ecff/#f0fbff/#eaf6f3/
-   #5baae8/#53bfee/#3c3c3c/#1d0d07/#7b5b4a/#8aa0ac）。卡片字段按契约 OrderDetailData 裁剪
-   （封面/服务名/类目/门店名不在契约内不渲染，PR 登记差异），状态桶=契约 displayStatus 单值查询
-   （原稿 5 桶中“进行中”不可表达，PR 登记）。运行时像素单位 --ord-unit = windowWidth/402
+   列表主稿 129:9946（2026-12-01 按设计稿一比一还原，CCR-C-ORDER-LIST-CARD-001：固定奶油头部
+   #fff6e5 h109（标题行与 tab 同在一个头部）+ 底部 #c0ecff 压线 2、#f0fbff 内容区、#eaf6f3 药丸 tab
+   容器 343x36 + 激活 #5baae8 白字、白卡 374x226 #c0ecff 描边 r13.1、卡体封面 96 + 服务名/类目/门店名/
+   服务时间与价格、页脚「联系电话」描边胶囊；129:10252 深色胶囊 toast）；变体帧 237:860（待服务：
+   页脚动作/二维码挂件，契约外不渲染）。取色 = 节点 JSON fills（#fff6e5/#c0ecff/#f0fbff/#eaf6f3/
+   #5baae8/#53bfee/#3c3c3c/#1d0d07/#7b5b4a/#8aa0ac）。状态桶=契约 displayStatus 单值查询
+   （原稿 5 桶中“进行中”不可表达）。运行时像素单位 --ord-unit = windowWidth/402
    （C-002/C-003/C-006 先例）。列表样式一律 .ordl 作用域，不影响详情/退款/改期/评价共享词汇。
-   WXSS 铁律：状态样式仅 className 变体（is-*），禁 data-*；按钮重置不用 margin !important。 */
+   WXSS 铁律：状态样式仅 className 变体（is-*），禁 data-*；按钮重置不用 margin !important；button 不嵌套。 */
 .ord-page { --ord-status-top: 0px; min-height: 100vh; background: #f8f5ee; color: #1d0d07; font-family: Roboto, "Noto Sans SC", sans-serif; }
 .ord-page view, .ord-page button, .ord-page scroll-view, .ord-page text { box-sizing: border-box; }
 .ord-page button { padding: 0; margin: 0; border: 0; border-radius: 0; background: transparent; font: inherit; line-height: normal; text-align: left; }
@@ -18,37 +18,61 @@
 
 /* ---- 我的订单列表（129:9946 主稿，.ordl 作用域；按钮类样式用 .ord-page 前缀两段选择器
       抬优先级，压过上面 .ord-page button 的原生重置，coupons 同法） ---- */
-.ordl { display: block; min-height: 100vh; background: #f0fbff; }
-/* 头部由 SubpageHeader 提供；此带只承载 tab。 */
-.ordl-hero { background: #fff6e5; border-bottom: calc(var(--ord-unit) * 1) solid #c0ecff; padding-bottom: calc(var(--ord-unit) * 18); }
-/* 状态 tab：DIV-13 药丸容器 343x36 r9999 #eaf6f3 + 64x28 子胶囊（间距 4），激活 #5baae8 白字；
-   契约十状态桶横向滚动承载（原稿 5 桶，“进行中”不可表达，PR 登记差异）。 */
-.ordl-tabs { display: block; margin: calc(var(--ord-unit) * 11) calc(var(--ord-unit) * 29) 0; width: calc(var(--ord-unit) * 343); height: calc(var(--ord-unit) * 36); border-radius: calc(var(--ord-unit) * 9999); background: #eaf6f3; overflow: hidden; white-space: nowrap; }
+.ordl { display: block; min-height: 100vh; padding-bottom: calc(var(--ord-unit) * 24); background: #f0fbff; }
+/* 固定头部（129:10011 奶油 0..109 + 129:10010 蓝底在 109..111 露出成压线）：标题行与 tab 同在
+   SubpageHeader 内，整块暖色。旧实现的 tab 带是头部之外的独立块，其子元素上边距穿透父容器把奶油带
+   整体下顶约 10px，露出页面浅蓝底——即验收时看到的“顶部蓝色带”；现无独立 tab 带。 */
+.ordl-header { border-bottom: calc(var(--sph-unit) * 2) solid #c0ecff; }
+/* A-6：返回热区 32x32 @ (22,8)；切图 129:10014 为 6.47x10.6 #7b5b4a（本页专用导出图 assets/orders-back.svg）。 */
+.ordl-header .sph-back-icon { left: calc(var(--sph-unit) * 34.77); top: calc(var(--sph-top) + var(--sph-unit) * 18.7); width: calc(var(--sph-unit) * 6.47); height: calc(var(--sph-unit) * 10.6); }
+/* H1-9：标题 x62 y12 h24，Outfit Bold 16 #1d0d07。 */
+.ordl-header .sph-title { left: calc(var(--sph-unit) * 62); top: calc(var(--sph-top) + var(--sph-unit) * 12); color: #1d0d07; }
+/* DIV-12/13：tab 容器 x29 y55 343x36（覆盖组件默认的 bottom 插槽位置 x17/y66/h28）。 */
+.ordl-header .sph-bottom { left: calc(var(--sph-unit) * 29); right: auto; top: calc(var(--sph-top) + var(--sph-unit) * 55); width: calc(var(--sph-unit) * 343); height: calc(var(--sph-unit) * 36); }
+/* 状态 tab：DIV-13 药丸容器 343x36 r9999 #eaf6f3 + 64x28 子胶囊（间距 4，内衬 4），激活 #5baae8 白字；
+   契约十状态桶横向滚动承载（原稿 5 桶，“进行中”不可表达）。 */
+.ordl-tabs { display: block; width: calc(var(--ord-unit) * 343); height: calc(var(--ord-unit) * 36); border-radius: calc(var(--ord-unit) * 9999); background: #eaf6f3; overflow: hidden; white-space: nowrap; }
 .ordl-tabs-track { display: flex; flex-wrap: nowrap; align-items: center; gap: calc(var(--ord-unit) * 4); padding: calc(var(--ord-unit) * 4); width: max-content; }
-.ord-page .ordl-tab { flex-shrink: 0; min-width: calc(var(--ord-unit) * 64); height: calc(var(--ord-unit) * 28); padding: 0 calc(var(--ord-unit) * 12); display: flex; align-items: center; justify-content: center; border-radius: calc(var(--ord-unit) * 9999); }
+.ord-page .ordl-tab { flex-shrink: 0; min-width: calc(var(--ord-unit) * 63.8); height: calc(var(--ord-unit) * 28); padding: 0 calc(var(--ord-unit) * 12); display: flex; align-items: center; justify-content: center; border-radius: calc(var(--ord-unit) * 9999); }
 .ordl-tab text { font-size: calc(var(--ord-unit) * 12); line-height: calc(var(--ord-unit) * 16); color: #3c3c3c; white-space: nowrap; }
 .ord-page .ordl-tab.is-active { background: #5baae8; }
 .ordl-tab.is-active text { font-weight: 500; color: #ffffff; }
 /* 状态与空态 / 失败关闭面板（不可交互数据，仅重试/登录动作；coupons 同款）。 */
 .ord-state { padding: calc(var(--ord-unit) * 42) calc(var(--ord-unit) * 29); font-size: calc(var(--ord-unit) * 14); line-height: calc(var(--ord-unit) * 24); color: #577683; }
 .ord-state-action { display: block; margin-top: calc(var(--ord-unit) * 8); color: #3185ba; font-size: calc(var(--ord-unit) * 12); line-height: calc(var(--ord-unit) * 18); }
-/* 订单卡（129:9946 DIV-30：374 宽 x=14、白底、#c0ecff 描边 r13、卡距 15、首卡 109 下 17）：
-   卡体封面/服务名/类目/门店与页脚动作不在契约内不渲染（PR 登记差异），整卡点击进详情。 */
-.ord-page .ordl-card { display: block; width: calc(var(--ord-unit) * 374); margin: calc(var(--ord-unit) * 15) calc(var(--ord-unit) * 14) 0; background: #ffffff; border: calc(var(--ord-unit) * 1) solid #c0ecff; border-radius: calc(var(--ord-unit) * 13); }
-.ordl-card:first-of-type { margin-top: calc(var(--ord-unit) * 17); }
-.ordl-card-head { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--ord-unit) * 8); height: calc(var(--ord-unit) * 45); padding: 0 calc(var(--ord-unit) * 15); border-bottom: calc(var(--ord-unit) * 1) solid #c0ecff; }
-.ordl-card-no { font-size: calc(var(--ord-unit) * 12); line-height: calc(var(--ord-unit) * 18); color: #53bfee; }
-.ordl-card-body { padding: calc(var(--ord-unit) * 14) calc(var(--ord-unit) * 15) calc(var(--ord-unit) * 16); }
-.ordl-card-time { display: block; font-size: calc(var(--ord-unit) * 12); line-height: calc(var(--ord-unit) * 18); color: #3c3c3c; }
-.ordl-card-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: calc(var(--ord-unit) * 8); margin-top: calc(var(--ord-unit) * 12); }
-.ordl-card-id { font-size: calc(var(--ord-unit) * 10); line-height: calc(var(--ord-unit) * 15); color: #8aa0ac; }
-.ordl-card-price { display: flex; align-items: baseline; }
-.ordl-card-price-cur { font-size: calc(var(--ord-unit) * 12); line-height: calc(var(--ord-unit) * 18); color: #5baae8; }
-.ordl-card-price-value { font-size: calc(var(--ord-unit) * 17.5); line-height: calc(var(--ord-unit) * 26); font-weight: 700; color: #5baae8; }
-/* 展示状态徽标（129:9946 SPAN-35：实心胶囊 h22 白字 12/500；待服务=#5baae8 实测）。C 端原稿仅
+/* 订单卡（DIV-30：x14 y126（头部压线下 15）、374.47x226.27、白底、#c0ecff 描边 1.09 r13.1、卡距 15）：
+   卡头 DIV-31 h45.3 px13.1 压线 / 卡体 DIV-38 h123.1 p13.1 封面 96 r8.7 + 右列 gap3 /
+   页脚 DIV-62 h55.68 压线、动作右对齐。卡片是 View（button 不嵌套），点卡体进详情。 */
+.ordl-card { width: calc(var(--ord-unit) * 374.47); margin: calc(var(--ord-unit) * 15) calc(var(--ord-unit) * 14) 0; background: #ffffff; border: calc(var(--ord-unit) * 1.09) solid #c0ecff; border-radius: calc(var(--ord-unit) * 13.1); overflow: hidden; }
+.ordl-card-head { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--ord-unit) * 8); height: calc(var(--ord-unit) * 45.3); padding: 0 calc(var(--ord-unit) * 13.1); border-bottom: calc(var(--ord-unit) * 1.09) solid #c0ecff; }
+.ordl-card-no { min-width: 0; font-size: calc(var(--ord-unit) * 12); line-height: calc(var(--ord-unit) * 18.01); color: #53bfee; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 卡体高度按原稿钉 123.1：右列内容（约 103）略高于封面（96），原稿即溢出到内衬里，不裁切。 */
+.ordl-card-body { display: flex; align-items: flex-start; gap: calc(var(--ord-unit) * 13.1); height: calc(var(--ord-unit) * 123.1); padding: calc(var(--ord-unit) * 13.1); }
+.ordl-card-cover { flex-shrink: 0; width: calc(var(--ord-unit) * 96.07); height: calc(var(--ord-unit) * 96.07); border-radius: calc(var(--ord-unit) * 8.73); background: #c0ecff; overflow: hidden; }
+/* 无封面（服务已不可见/地址过期）兜底：#c0ecff 块 + 服务名首字（booking-sheet 同款）。 */
+.ordl-card-cover-fallback { display: flex; align-items: center; justify-content: center; font-size: calc(var(--ord-unit) * 32); font-weight: 700; color: #577683; }
+.ordl-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--ord-unit) * 3); }
+/* H3-41 服务名 15.29/500 #1d0d07 单行省略。 */
+.ordl-card-name { display: block; max-width: 100%; font-size: calc(var(--ord-unit) * 15.29); line-height: calc(var(--ord-unit) * 21.02); font-weight: 500; color: #1d0d07; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ordl-card-tagwrap { padding-top: calc(var(--ord-unit) * 4.37); }
+/* SPAN-45 类目标签：#c0ecff 块 h20.74 px6.55 r4.37，10.92 #3c3c3c。 */
+.ordl-card-tag { display: inline-flex; align-items: center; height: calc(var(--ord-unit) * 20.74); padding: 0 calc(var(--ord-unit) * 6.55); border-radius: calc(var(--ord-unit) * 4.37); background: #c0ecff; font-size: calc(var(--ord-unit) * 10.92); line-height: calc(var(--ord-unit) * 16.38); color: #3c3c3c; white-space: nowrap; }
+/* DIV-48：门店名 P-49（12 #3c3c3c 单行省略）+ DIV-52 行（pt4.37 h28.39：服务时间 / 价格）。 */
+.ordl-card-group { width: 100%; }
+.ordl-card-store { display: block; max-width: 100%; font-size: calc(var(--ord-unit) * 12); line-height: calc(var(--ord-unit) * 18.01); color: #3c3c3c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ordl-card-row { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--ord-unit) * 8); width: 100%; height: calc(var(--ord-unit) * 32.76); padding-top: calc(var(--ord-unit) * 4.37); }
+.ordl-card-time { min-width: 0; font-size: calc(var(--ord-unit) * 12); line-height: calc(var(--ord-unit) * 18.01); color: #3c3c3c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ordl-card-price { display: flex; align-items: baseline; flex-shrink: 0; }
+.ordl-card-price-cur { font-size: calc(var(--ord-unit) * 12); line-height: calc(var(--ord-unit) * 26.2); color: #53bfee; }
+.ordl-card-price-value { font-size: calc(var(--ord-unit) * 17.47); line-height: calc(var(--ord-unit) * 26.2); font-weight: 700; color: #53bfee; }
+/* 页脚（DIV-62：h55.68 px13.1 压线，动作右对齐间距 8.73）；BUTTON-66「联系电话」：h32.75 px14.19
+   r9999 白底 #53bfee 描边与字 13.1。原稿「取消订单」（#c0ecff 描边 #3c3c3c 字）V1 无接口不渲染。 */
+.ordl-card-foot { display: flex; align-items: center; justify-content: flex-end; gap: calc(var(--ord-unit) * 8.73); height: calc(var(--ord-unit) * 55.68); padding: 0 calc(var(--ord-unit) * 13.1); border-top: calc(var(--ord-unit) * 1.09) solid #c0ecff; }
+.ord-page .ordl-card-btn { display: flex; align-items: center; justify-content: center; height: calc(var(--ord-unit) * 32.75); padding: 0 calc(var(--ord-unit) * 14.19); border: calc(var(--ord-unit) * 1.09) solid #53bfee; border-radius: calc(var(--ord-unit) * 9999); background: #ffffff; font-size: calc(var(--ord-unit) * 13.1); line-height: calc(var(--ord-unit) * 17.47); color: #53bfee; text-align: center; white-space: nowrap; }
+/* 展示状态徽标（129:9946 SPAN-35：实心胶囊 h22.38 px8.73 白字 12/500；待服务=#5baae8）。C 端原稿仅
    覆盖待服务态，其余状态底色沿既有语义色族映射（数据驱动差异：橙=待支付/退款申请中，蓝=待确认/
    待服务，浅蓝=已完成，灰=已取消，金=已退款族，红=售后中）。 */
-.ordl-badge { flex-shrink: 0; display: flex; align-items: center; height: calc(var(--ord-unit) * 22); padding: 0 calc(var(--ord-unit) * 8); border-radius: calc(var(--ord-unit) * 9999); background: #5baae8; font-size: calc(var(--ord-unit) * 12); line-height: calc(var(--ord-unit) * 18); font-weight: 500; color: #ffffff; }
+.ordl-badge { flex-shrink: 0; display: flex; align-items: center; height: calc(var(--ord-unit) * 22.38); padding: 0 calc(var(--ord-unit) * 8.73); border-radius: calc(var(--ord-unit) * 9999); background: #5baae8; font-size: calc(var(--ord-unit) * 12); line-height: calc(var(--ord-unit) * 18.01); font-weight: 500; color: #ffffff; }
 .ordl-badge.is-pending-payment { background: #ff9500; }
 .ordl-badge.is-pending-confirm, .ordl-badge.is-pending-service { background: #5baae8; }
 .ordl-badge.is-completed { background: #53bfee; }

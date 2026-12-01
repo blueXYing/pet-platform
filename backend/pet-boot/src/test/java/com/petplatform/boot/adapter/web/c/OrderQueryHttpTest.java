@@ -64,11 +64,14 @@ class OrderQueryHttpTest {
 
     private Fixture fixture;
     private COrderQueryController orders;
+    /** §3.7 amendment cover source; the default reads yield no cover so the fact tests are unaffected. */
+    private FakeCovers covers;
 
     @BeforeEach
     void start() throws Exception {
         fixture = new Fixture();
         seed(fixture);
+        covers = new FakeCovers();
         orders = new COrderQueryController(new OrderQueryApiImpl(fixture.source,
                 java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC)),
                 // §3.7 联系电话增补：本测试聚焦订单事实投影，merchantContact 组合走 provider 缺席
@@ -76,6 +79,10 @@ class OrderQueryHttpTest {
                 new org.springframework.beans.factory.ObjectProvider<com.petplatform.merchant.api.query.MerchantStoreContactQueryApi>() {
                     @Override public com.petplatform.merchant.api.query.MerchantStoreContactQueryApi getIfAvailable() { return null; }
                     @Override public com.petplatform.merchant.api.query.MerchantStoreContactQueryApi getObject() { throw new IllegalStateException("not configured"); }
+                },
+                new org.springframework.beans.factory.ObjectProvider<com.petplatform.service.api.query.ServiceQueryApi>() {
+                    @Override public com.petplatform.service.api.query.ServiceQueryApi getIfAvailable() { return covers; }
+                    @Override public com.petplatform.service.api.query.ServiceQueryApi getObject() { throw new IllegalStateException("not configured"); }
                 });
     }
 
@@ -252,6 +259,129 @@ class OrderQueryHttpTest {
         ApiResponse<Map<String, Object>> far = orders.list(null, "99", "20",
                 request("GET", "/api/v1/c/orders", "page=99&pageSize=20"));
         assertEquals(0, items(far).size());
+    }
+
+    /**
+     * §3.7 amendment (CCR-C-ORDER-LIST-CARD-001): the card renders the placement-time snapshot
+     * labels and the service cover. Labels come from the order's own snapshot row (null without
+     * one); the cover is one visibility read per distinct service per page and degrades to null
+     * keys when the service is no longer visible or the read fails.
+     */
+    @Test
+    void cardLabelsAndCoverJoinTheReadProjection() {
+        // Only one order owns a snapshot row; every seeded order shares the one service id.
+        fixture.jdbc.update("INSERT INTO order_service_snapshot(id,order_id,service_id,service_name,"
+                        + "category_id,category_name,service_price,service_duration_minutes,"
+                        + "merchant_name,store_name,store_address,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                PENDING_SERVICE + 700_000L, PENDING_SERVICE, SERVICE, "专业美容套餐",
+                SERVICE + 20, "宠物美容", new java.math.BigDecimal("128.00"), 60,
+                "萌宠之家", "萌宠之家宠物店", "测试地址 1 号", "2026-10-03 10:00:00.000");
+        covers.visible.put(SERVICE, new com.petplatform.service.api.dto.ServiceSnapshotDTO(
+                Long.toString(SERVICE), Long.toString(MERCHANT), Long.toString(STORE), "专业美容套餐",
+                "9400000000000941", "宠物美容", new java.math.BigDecimal("128.00"), 60, null, null,
+                "asset-1", "https://covers.example/1.png", "2026-10-07T13:00:00Z",
+                "LIST", null, null, null, null, null));
+        ApiResponse<Map<String, Object>> page =
+                orders.list(null, null, null, request("GET", "/api/v1/c/orders", null));
+        assertEquals("SUCCESS", page.code());
+        assertEquals(12, items(page).size());
+        // One visibility read serves the whole page (all rows share the service), not one per row.
+        assertEquals(1, covers.reads);
+        for (Map<String, Object> row : items(page)) {
+            assertEquals("https://covers.example/1.png", row.get("coverUrl"));
+            // The signer's whole-minute instant is rendered like every other §3.7 instant.
+            assertEquals("2026-10-07T13:00:00.000Z", row.get("coverUrlExpiresAt"));
+            boolean snapshotted = row.get("orderId").equals(Long.toString(PENDING_SERVICE));
+            assertEquals(snapshotted ? "专业美容套餐" : null, row.get("serviceName"));
+            assertEquals(snapshotted ? "宠物美容" : null, row.get("categoryName"));
+            assertEquals(snapshotted ? "萌宠之家宠物店" : null, row.get("storeName"));
+        }
+        Map<String, Object> detail = orders.detail(Long.toString(PENDING_SERVICE),
+                request("GET", "/api/v1/c/orders/" + PENDING_SERVICE, null)).data();
+        assertEquals("专业美容套餐", detail.get("serviceName"));
+        assertEquals("宠物美容", detail.get("categoryName"));
+        assertEquals("萌宠之家宠物店", detail.get("storeName"));
+        assertEquals("https://covers.example/1.png", detail.get("coverUrl"));
+        assertEquals("2026-10-07T13:00:00.000Z", detail.get("coverUrlExpiresAt"));
+        // An offset form of the same instant normalizes to the same UTC rendering.
+        covers.visible.put(SERVICE, signed("2026-10-07T21:00:00+08:00"));
+        assertEquals("2026-10-07T13:00:00.000Z", items(orders.list(null, null, null,
+                request("GET", "/api/v1/c/orders", null))).get(8).get("coverUrlExpiresAt"));
+        // An unreadable signer value never reaches the wire: the address stays, the expiry is null
+        // (the C face then ignores the cover) — the strict client decoder must not be tripped.
+        covers.visible.put(SERVICE, signed("soon"));
+        Map<String, Object> unreadable = items(orders.list(null, null, null,
+                request("GET", "/api/v1/c/orders", null))).get(8);
+        assertEquals("https://covers.example/1.png", unreadable.get("coverUrl"));
+        assertNull(unreadable.get("coverUrlExpiresAt"));
+        assertEquals(12, items(orders.list(null, null, null,
+                request("GET", "/api/v1/c/orders", null))).size());
+        // A service that is no longer visible and a failing read both degrade to null cover keys.
+        covers.hidden.add(SERVICE);
+        Map<String, Object> hidden = items(orders.list(null, null, null,
+                request("GET", "/api/v1/c/orders", null))).get(8);
+        assertEquals(Long.toString(PENDING_SERVICE), hidden.get("orderId"));
+        assertNull(hidden.get("coverUrl"));
+        assertNull(hidden.get("coverUrlExpiresAt"));
+        assertEquals("专业美容套餐", hidden.get("serviceName"));
+        covers.failing = true;
+        assertNull(items(orders.list(null, null, null,
+                request("GET", "/api/v1/c/orders", null))).get(0).get("coverUrl"));
+    }
+
+    /** The seeded service's cover with the signer's own expiry text. */
+    private static com.petplatform.service.api.dto.ServiceSnapshotDTO signed(String expiresAt) {
+        return new com.petplatform.service.api.dto.ServiceSnapshotDTO(
+                Long.toString(SERVICE), Long.toString(MERCHANT), Long.toString(STORE), "专业美容套餐",
+                "9400000000000941", "宠物美容", new java.math.BigDecimal("128.00"), 60, null, null,
+                "asset-1", "https://covers.example/1.png", expiresAt,
+                "LIST", null, null, null, null, null);
+    }
+
+    /** Minimal ServiceQueryApi: only the consumer visibility read is real, the rest are unused. */
+    private static final class FakeCovers implements com.petplatform.service.api.query.ServiceQueryApi {
+        private final Map<Long, com.petplatform.service.api.dto.ServiceSnapshotDTO> visible = new java.util.HashMap<>();
+        private final java.util.Set<Long> hidden = new java.util.HashSet<>();
+        private boolean failing;
+        private int reads;
+
+        @Override
+        public com.petplatform.service.api.dto.ServiceSnapshotDTO getVisibleService(
+                com.petplatform.service.api.query.ServiceSnapshotQuery query) {
+            reads++;
+            if (failing) {
+                throw new IllegalStateException("service facts unavailable");
+            }
+            long id = Long.parseLong(query.serviceId());
+            if (hidden.contains(id) || !visible.containsKey(id)) {
+                throw new ApiException("SERVICE_NOT_FOUND", "service resource not found");
+            }
+            return visible.get(id);
+        }
+
+        @Override
+        public com.petplatform.service.api.dto.ServiceSnapshotDTO getServiceSnapshot(
+                com.petplatform.service.api.query.ServiceSnapshotQuery query) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public com.petplatform.service.api.dto.ServiceBookabilityDTO checkBookable(
+                com.petplatform.service.api.query.ServiceBookabilityQuery query) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public com.petplatform.service.api.dto.ServiceSnapshotPageDTO getStoreServiceSnapshots(
+                com.petplatform.service.api.query.StoreServiceSnapshotQuery query) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public com.petplatform.service.api.dto.ServiceSnapshotPageDTO searchVisibleServices(
+                com.petplatform.service.api.query.CatalogServiceSearchQuery query) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     @Test
