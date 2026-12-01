@@ -17,6 +17,8 @@ type Props = PropsWithChildren<{
   titleId?: string
   backAriaLabel?: string
   backDisabled?: boolean
+  /** 返回图标资源地址；缺省用家族统一的 #3c3c3c 箭头，设计稿另有导出图标的页面传入自己的切图。 */
+  backIcon?: string
   onBack?: () => void
   right?: ReactNode
   bottom?: ReactNode
@@ -45,7 +47,7 @@ function metrics(reference: boolean, statusBar: boolean) {
 }
 
 export function SubpageHeader({
-  title, backId, titleId, backAriaLabel = '返回', backDisabled = false, onBack, right, bottom,
+  title, backId, titleId, backAriaLabel = '返回', backDisabled = false, backIcon = subpageBack, onBack, right, bottom,
   fixed = true, reference = false, statusBar = true, background = 'cream', height = 113, className,
 }: Props) {
   const [{ unit, top, right: rightInset }] = useState(() => metrics(reference, statusBar))
@@ -63,7 +65,7 @@ export function SubpageHeader({
   const backgroundClass = background === 'cream' ? ' sph-cream' : ' sph-transparent'
   return <View className={`sph-root${positionClass}${backgroundClass}${className ? ` ${className}` : ''}`} style={style}>
     <Button id={backId} className='sph-back' ariaLabel={backAriaLabel} hoverClass='none' disabled={backDisabled} onClick={goBack}>
-      <Image className='sph-back-icon' src={subpageBack} mode='aspectFit' />
+      <Image className='sph-back-icon' src={backIcon} mode='aspectFit' />
     </Button>
     <Text id={titleId} className='sph-title'>{title}</Text>
     {right ? <View className='sph-right'>{right}</View> : null}

@@ -11,11 +11,14 @@
 // - 11号未给 listMyOrders 响应定义 schema：本切片按「列表项 = OrderDetailData 投影」解码
 //   （coupon 单券/列表同构先例），卡面必需键缺失失败关闭，其余键缺失按 null 读（coupon-points
 //   D1 可选键惯例）。此为与并行后端切片（同批实现 §3.7）的显式联调边界，见 PR 描述。
-// 契约没有的字段坚决不显示：设计原稿 129:9946 的服务名/宠物美容类目/门店名、237:860 的
-// 联系电话/订单改期/无责退款/打开二维码等卡片动作均不在 OrderDetailData 内，本切片不渲染
-// （PR 登记差异）。核销码区块复用 47号 §4 #116 的模型/仓库/控制器（order-verify 模块）。
+// - 2026-12-01 §3.7 增补（CCR-C-ORDER-LIST-CARD-001，列表页按设计稿 129:9946 一比一还原）：
+//   serviceName/categoryName/storeName（下单时服务快照标签）与 coverUrl/coverUrlExpiresAt
+//   （服务封面预签名地址）五个可空键，列表项与详情均返回；缺失按 null 读。
+//   237:860 的订单改期/无责退款/打开二维码等卡片动作仍不在 OrderDetailData 内，本切片不渲染。
+//   核销码区块复用 47号 §4 #116 的模型/仓库/控制器（order-verify 模块）。
 
 import { ApiError } from '../../shared/request'
+import { usableCoverUrl } from '../service/cover'
 
 export type DisplayOrderStatus =
   | 'PENDING_PAYMENT' | 'PENDING_CONFIRM' | 'PENDING_SERVICE' | 'COMPLETED' | 'CANCELED'
@@ -69,6 +72,12 @@ export type OrderDetailView = Readonly<{
   priceSource: 'LIST' | 'FLASH' | null
   originalPrice: string | null
   flashDiscount: string | null
+  // 2026-12-01 §3.7 增补（CCR-C-ORDER-LIST-CARD-001）：下单时服务快照的展示标签 + 服务封面预签名地址。
+  serviceName: string | null
+  categoryName: string | null
+  storeName: string | null
+  coverUrl: string | null
+  coverUrlExpiresAt: string | null
 }>
 
 /** §3.7 merchantContact 节：phoneMasked 展示、phone 拨号；两者可独立为 null（门店无电话）。 */
@@ -78,10 +87,11 @@ export type MerchantContact = Readonly<{ phoneMasked: string | null; phone: stri
 export type OrderPage = Readonly<{ items: readonly OrderDetailView[]; page: number; pageSize: number; total: number }>
 
 const invalid = (): never => { throw new Error('INVALID_RESPONSE') }
-/** OrderDetailData 全键集合（11号 schema + 77号 §6.5 闪购价格快照）：exact-key 白名单。 */
-const orderDetailKeys = ['actions', 'afterSaleStatus', 'appointmentEnd', 'appointmentStart', 'displayStatus', 'flashDiscount', 'merchantContact', 'orderId',
-  'orderNo', 'orderStage', 'orderVersion', 'originalPrice', 'payAmount', 'paymentStatus', 'priceSource', 'refundApplicationStatus', 'refundStatus',
-  'serviceId', 'storeId', 'verifiedAt', 'verificationStatus']
+/** OrderDetailData 全键集合（11号 schema + 77号 §6.5 闪购价格快照 + 2026-12-01 卡面展示增补）：exact-key 白名单。 */
+const orderDetailKeys = ['actions', 'afterSaleStatus', 'appointmentEnd', 'appointmentStart', 'categoryName', 'coverUrl', 'coverUrlExpiresAt',
+  'displayStatus', 'flashDiscount', 'merchantContact', 'orderId', 'orderNo', 'orderStage', 'orderVersion', 'originalPrice', 'payAmount',
+  'paymentStatus', 'priceSource', 'refundApplicationStatus', 'refundStatus', 'serviceName', 'serviceId', 'storeId', 'storeName', 'verifiedAt',
+  'verificationStatus']
 /** 严格 exact-key：只允许 OrderDetailData 键集合，未知键失败关闭（沿仓库惯例）。 */
 function exactObject(value: unknown): Record<string, any> {
   const v = objectLike(value)
@@ -166,7 +176,23 @@ export function decodeOrderDetail(value: unknown): OrderDetailView {
     priceSource: optionalField(v, 'priceSource', x => oneOf(x, ['LIST', 'FLASH'] as const)),
     originalPrice: optionalField(v, 'originalPrice', amount),
     flashDiscount: optionalField(v, 'flashDiscount', amount),
+    serviceName: optionalField(v, 'serviceName', x => labelText(x, 128)),
+    categoryName: optionalField(v, 'categoryName', x => labelText(x, 64)),
+    storeName: optionalField(v, 'storeName', x => labelText(x, 128)),
+    coverUrl: optionalField(v, 'coverUrl', coverLink),
+    coverUrlExpiresAt: optionalField(v, 'coverUrlExpiresAt', offsetInstant),
   }
+}
+
+// §3.7 卡面展示标签：schema 为 string+nullable（服务名/门店名 ≤128、类目名 ≤64）；非空时原样呈现。
+const labelText = (value: any, max: number): string => {
+  if (typeof value !== 'string' || value.trim().length < 1 || value.length > max) invalid()
+  return value
+}
+// 封面地址：仅接受 https 绝对地址（与 consumer/service/cover.ts 的 usableCoverUrl 同一守卫口径）。
+const coverLink = (value: any): string => {
+  if (typeof value !== 'string' || !/^https:\/\/[^/\s?#]+(?:\/|$)/.test(value)) invalid()
+  return value
 }
 
 /** §3.7 merchantContact 解码：exact-key 双键，值可为 null 但类型必须正确。 */
@@ -297,6 +323,14 @@ export function formatOrderInstant(value: string | null): string {
 export function appointmentWindow(detail: OrderDetailView): string {
   return `${formatOrderInstant(detail.appointmentStart)} ~ ${formatOrderInstant(detail.appointmentEnd).slice(11)}（北京时间）`
 }
+/** 列表卡片服务时间（129:9946 SPAN-53：只有预约开始时刻）。 */
+export function orderCardTime(detail: OrderDetailView): string {
+  return formatOrderInstant(detail.appointmentStart)
+}
+/** 列表卡片封面：沿用目录页守卫（https 且签名未过期）；其余情况为 null，页面画兜底块。 */
+export function orderCardCover(detail: OrderDetailView, now = Date.now()): string | null {
+  return usableCoverUrl({ coverUrl: detail.coverUrl, coverUrlExpiresAt: detail.coverUrlExpiresAt }, now)
+}
 /** 状态徽标 className 变体（WXSS 铁律：仅 className 变体，枚举闭集）。 */
 export function statusVariant(status: DisplayOrderStatus): string {
   return `is-${status.toLowerCase().replace(/_/g, '-')}`
@@ -336,17 +370,21 @@ const base = (over: Fixture): OrderDetailView => ({
   orderStage: null, paymentStatus: null, verificationStatus: null, refundApplicationStatus: null,
   refundStatus: null, afterSaleStatus: null, verifiedAt: null, actions: null,
   serviceId: null, storeId: null, orderVersion: null, merchantContact: null,
-  priceSource: null, originalPrice: null, flashDiscount: null, ...over,
+  priceSource: null, originalPrice: null, flashDiscount: null,
+  serviceName: null, categoryName: null, storeName: null, coverUrl: null, coverUrlExpiresAt: null, ...over,
 })
 
 // 十个 displayStatus 全覆盖 + 一单一事实：核销码入口（PENDING_SERVICE+canShowVerificationCode）、
 // 已核销（COMPLETED+VERIFIED+verifiedAt）、售后（AFTERSALE 三事实串）。金额/时间为契约样例串。
+// 2026-12-01 卡面展示增补样例：三单带下单快照标签（封面留空→兜底块，预览通道不发任何图片请求）。
 const normalOrders: readonly OrderDetailView[] = [
   base({ orderId: '900101001990000', orderNo: '2026100100001', displayStatus: 'PENDING_PAYMENT', payAmount: '88.00',
     appointmentStart: at(10, 14, 0), appointmentEnd: at(10, 15, 30), orderStage: 'PENDING_PAYMENT', paymentStatus: 'INIT',
+    serviceName: '上门喂养（单次）', categoryName: '宠物喂养', storeName: '团宠吖·徐汇服务站',
     actions: { canPay: true, canReschedule: false, canApplyRefund: false, canShowVerificationCode: false, canReview: false, canApplyAfterSale: false } }),
   base({ orderId: '900101001990002', orderNo: '2026100100002', displayStatus: 'PENDING_CONFIRM', payAmount: '128.00',
     appointmentStart: at(11, 9, 30), appointmentEnd: at(11, 11, 0), orderStage: 'PENDING_CONFIRM', paymentStatus: 'PAID',
+    serviceName: '猫咪洗护套餐', categoryName: '宠物美容', storeName: '萌宠之家宠物店',
     actions: { canPay: false, canReschedule: false, canApplyRefund: true, canShowVerificationCode: false, canReview: false, canApplyAfterSale: false } }),
   // 核销码入口样例：已支付待服务、未核销，服务端返回 canShowVerificationCode=true。
   // §3.8 改期切片：同一样例单也是改期入口样例（canReschedule=true + 读侧增补三事实）。
@@ -355,6 +393,7 @@ const normalOrders: readonly OrderDetailView[] = [
     appointmentStart: at(12, 14, 0), appointmentEnd: at(12, 15, 0), orderStage: 'PENDING_SERVICE', paymentStatus: 'PAID',
     verificationStatus: 'UNVERIFIED', serviceId: PREVIEW_BOOKING_SERVICE_ID, storeId: PREVIEW_BOOKING_STORE_ID, orderVersion: '0',
     merchantContact: { phoneMasked: '021-****-1234', phone: '021-6888-1234' },
+    serviceName: '专业美容套餐', categoryName: '宠物美容', storeName: '萌宠之家宠物店',
     actions: { canPay: false, canReschedule: true, canApplyRefund: true, canShowVerificationCode: true, canReview: false, canApplyAfterSale: false } }),
   base({ orderId: '900101001990004', orderNo: '2026100100004', displayStatus: 'COMPLETED', payAmount: '156.00',
     appointmentStart: at(6, 10, 0), appointmentEnd: at(6, 12, 0), orderStage: 'COMPLETED', paymentStatus: 'PAID',
