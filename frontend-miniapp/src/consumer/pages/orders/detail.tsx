@@ -24,20 +24,24 @@ import { canInitiatePayment } from '../../booking/model'
 // 「去支付」直接拉起微信支付（43 号裁决 2026-11-27）：支付窗口结束后重读本页，支付终态以服务端为准。
 import { usePayLaunch } from '../../booking/use-pay-launch'
 import {
-  OrderVerifyController, PreviewOrderVerifyRepository, actionFor, formatCode,
-  formatInstant, isOrderId, isOrderVerifyScenario, remainingLabel, statusHints, statusLabels,
+  OrderVerifyController, PreviewOrderVerifyRepository, actionFor,
+  formatInstant, isOrderId, isOrderVerifyScenario, statusHints, statusLabels,
   type OrderVerifyScenario,
 } from '../../order-verify/model'
 import { RealOrderVerifyRepository } from '../../order-verify/repository'
+// 核销二维码（47号 §6 / 45号，2026-12-01）：核销码只以二维码出示，商家端扫码后填入同一条核销命令。
+import { verificationQrPayload } from '../../../shared/verification-qr'
+import { VerificationQrCanvas } from '../../components/verification-qr'
 import './orders.css'
 
 // C-004 切片：订单详情（只读 + 核销码主入口）。契约 10号 §3.7 + 11号 OrderDetailData：字段
 // 全量只读呈现（UI 按服务端返回的 actions 决定入口，不推导业务真相）；核销码区块仅在
-// actions.canShowVerificationCode=true 时呈现，复用 #116 的取码/刷新/五状态/429 交互
-//（OrderVerifyController + Real/PreviewOrderVerifyRepository，47号 §4）。已核销信息按契约字段
-//（verificationStatus/verifiedAt）展示；核销操作人不在契约内，不显示（PR 登记）。
-// #116 的 order-verify 页保留为直连通道。preview=1 走本地夹具（orderId 取夹具单；scenario
-// 透传核销码本地模拟）；真实模式走 §3.7 接口（后端同批交付，联调留 E2E 轮，如实披露）。
+// actions.canShowVerificationCode=true 时呈现，复用 #116 的控制器/仓库（OrderVerifyController +
+// Real/PreviewOrderVerifyRepository，47号 §4）。45号（2026-12-01）：核销码长期有效、只以二维码
+// 出示、没有刷新按钮；没有可用码时自动取码一次。已核销信息按契约字段（verificationStatus/
+// verifiedAt）展示；核销操作人不在契约内，不显示（PR 登记）。
+// #116 的 order-verify 页只留给开发联调壳（consumer/pages/shell），本页不再有入口。preview=1 走
+// 本地夹具（orderId 取夹具单；scenario 透传核销码本地模拟）；真实模式走 §3.7 接口。
 type Phase = 'loading' | 'ready' | 'invalid' | 'expired' | 'load-error'
 
 export default function OrderDetailPage() {
@@ -212,26 +216,19 @@ function DetailScreen({ preview, scenario, orderId }: { preview: boolean; scenar
   </ConsumerPageLayout>
 }
 
-/** 核销码区块：复用 #116 的控制器/仓库与五状态交互（47号 §4），仅随 canShowVerificationCode 挂载。 */
+/** 核销码区块（45号 2026-12-01）：只展示二维码，核销码长期有效、没有刷新；没有可用码时自动取码一次，
+ *  失败后才出现重试入口。仅随 canShowVerificationCode 挂载；控制器/仓库沿用 #116。 */
 function VerifyCodeBlock({ preview, scenario, orderId }: { preview: boolean; scenario: OrderVerifyScenario; orderId: string }) {
   const { scope } = useWorkspace(preview ? 'preview' : 'real')
   const [repository] = useState(() => preview ? new PreviewOrderVerifyRepository(scenario) : new RealOrderVerifyRepository(consumerApi))
   const [controller] = useState(() => new OrderVerifyController(repository, scope))
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
-  const [now, setNow] = useState(() => Date.now())
-  const mounted = useRef(true)
-  useEffect(() => {
-    mounted.current = true
-    const active = state.view?.status === 'ACTIVE'
-    const timer = active ? setInterval(() => { if (mounted.current) setNow(Date.now()) }, 1000) : null
-    return () => { mounted.current = false; if (timer) clearInterval(timer) }
-  }, [state.view?.status, state.view?.code])
   useEffect(() => () => { controller.dispose() }, [controller])
   useEffect(() => { void controller.load(orderId); controller.restore(orderId) }, [orderId])
   useDidShow(() => { void controller.load(orderId) })
   const view = state.view
-  const action = view ? actionFor(view.status) : null
-  const remaining = view?.status === 'ACTIVE' ? remainingLabel(now, view.expiresAt) : ''
+  // 自动取码失败（或上次取码结果未确认）时才有按钮；有在用码时没有任何操作。
+  const retryable = state.phase === 'ready' && view !== null && (state.pending !== null || actionFor(view.status) !== null)
   return <View className='ord-verify'>
     <View className='ord-verify-head'>
       <Text className='ord-verify-title'>核销码</Text>
@@ -249,18 +246,14 @@ function VerifyCodeBlock({ preview, scenario, orderId }: { preview: boolean; sce
     {state.phase === 'ready' && view && <View className='ord-verify-body'>
       <Text className='ord-verify-hint'>{statusHints[view.status]}</Text>
       {view.status === 'ACTIVE' && view.code !== null && <View className='ord-code-panel'>
-        <Text id='ord-code' className='ord-code'>{formatCode(view.code)}</Text>
-        <Text id='ord-code-remaining' className='ord-verify-hint'>有效期至 {formatInstant(view.expiresAt)}{remaining ? `，剩余 ${remaining}` : ''}</Text>
-        <Text className='ord-verify-hint'>到店出示该码由商家核销；刷新成功后旧码立即作废。</Text>
+        <VerificationQrCanvas payload={verificationQrPayload(view.orderId, view.code)} designSize={176} />
       </View>}
       {view.status === 'LOCKED' && <Text id='ord-locked-until' className='ord-verify-hint'>锁定解除时间：{formatInstant(view.lockedUntil)}</Text>}
-      {view.status === 'EXPIRED' && <Text className='ord-verify-hint'>原截止时间：{formatInstant(view.expiresAt)}</Text>}
-      {state.pending
-        ? <Button id='ord-retry-issue' className='ord-verify-action' disabled={state.busy} onClick={() => void controller.retry()}>重试原{state.pending.refreshKind === 'INITIAL' ? '取码' : '刷新'}</Button>
-        : action && <Button id='ord-issue' className='ord-verify-action' disabled={state.busy} onClick={() => void controller.issue()}>{action.label}</Button>}
-      {state.busy && <Text className='ord-verify-hint'>正在提交取码/刷新…</Text>}
+      {state.busy && <Text id='ord-verify-busy' className='ord-verify-hint'>正在获取核销码…</Text>}
+      {!state.busy && retryable && <Button id='ord-retry-issue' className='ord-verify-action' onClick={() => void (state.pending ? controller.retry() : controller.issue())}>
+        {state.pending ? '重试取码' : '重新获取核销码'}
+      </Button>}
     </View>}
-    <Button id='ord-verify-direct' className='ord-verify-link' onClick={() => { void Taro.navigateTo({ url: `/consumer/pages/order-verify/index?${preview ? 'preview=1&scenario=' + scenario + '&' : ''}orderId=${encodeURIComponent(orderId)}` }).catch(() => { void Taro.showToast({ title: '页面跳转失败，请重试', icon: 'none' }) }) }}>核销码直连通道（输入订单号）</Button>
     {state.notice && state.phase !== 'load-error' && <Text id='ord-verify-notice' className='ord-verify-hint'>{state.notice}</Text>}
   </View>
 }

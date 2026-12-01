@@ -1,9 +1,10 @@
-import { Button, Image, Input, ScrollView, Text, View } from '@tarojs/components'
+import { Button, Image, ScrollView, Text, View } from '@tarojs/components'
 import Taro, { useDidShow, useRouter } from '@tarojs/taro'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { useWorkspace } from '../../../shared/workspace-react'
 import { consumerApi, consumerSession } from '../../../shared/consumer-runtime'
 import { phoneGuard } from '../../../shared/phone-guard-runtime'
+import { platform } from '../../../shared/platform'
 import { MerchantAdmissionRepository } from '../../../shared/merchant-repositories'
 import { StaffWorkbenchController } from '../../staff/workbench'
 import { StaffInvitationListController } from '../../staff/controller'
@@ -12,7 +13,9 @@ import { RealStaffInvitationRepository } from '../../staff/repository'
 import { invitationStatusText, staffActionText, type InvitationStatus } from '../../staff/model'
 import { RealVerificationRepository } from '../../verify/repository'
 import { VerificationController } from '../../verify/controller'
-import { verifyResultHint, verifyResultText, verifyTimeText } from '../../verify/model'
+// 扫码核销（47号 §6）：扫码函数经平台适配层注入，识别与提示逻辑在 scan.ts。
+import { scanVerification } from '../../verify/scan'
+import { VerifyExecution } from '../../components/verify-execution'
 import { MerchantTabBar } from '../../components/tab-bar'
 import navBack from '../members/assets/nav-back@2x.png'
 import './page.css'
@@ -161,82 +164,17 @@ export default function StaffWorkbenchPage() {
     </View>
   }
 
-  // 48号 K2 v0.3 订单核销执行面板（P-13 方案 B：自 staff-verify 页原样迁入的提交表单与回执，
-  // CCR-M-VERIFY-RECORD-001；常显卡片区，随页面节奏不再跳页）：OWNER 与 STAFF 共用同一提交
-  // 界面，身份由服务端按 K1 v0.2 链在 guard 事务内解析；提交经 ConsumerApi.write 按订单槽位记
-  // X-Request-Id（23号 §5 幂等重放）；200 回执六字段展示，VERIFICATION_ALREADY_DONE 走已核销
-  // 面板，403（动作未授予/开关未开）与 503 依赖故障整块失败关闭。
+  // 48号 K2 v0.3 订单核销执行面板（P-13 方案 B：常显卡片区，随页面节奏不再跳页）：面板本体 2026-12-01 抽为店长/店员共用的
+  // VerifyExecution（核销记录页挂同一份），身份仍由服务端按 K1 v0.2 链解析；提交经 ConsumerApi.write 按订单槽位记
+  // X-Request-Id（23号 §5 幂等重放）；403（动作未授予/开关未开）与 503 依赖故障整块失败关闭。扫码核销经平台适配层（20号 §3）。
   function verifyPanelCard() {
-    const receipt = verifyState.receipt
-    const verified = receipt?.resultCode === 'VERIFIED'
     return <View className='msw-card' id='msw-verify-panel'>
       <Text className='msw-card-title'>订单核销</Text>
       <Text className='msw-card-hint'>为到店顾客核销服务订单；核销人所属门店须与订单门店一致。</Text>
-      {verifyState.status === 'entry' && <View className='mswv-state' role='status'>
-        <Text>{verifyState.notice || '请经商家工作区进入员工工作台后核销。'}</Text>
-      </View>}
-      {verifyState.status === 'closed' && <View className='mswv-panel mswv-panel-closed' role='alert'>
-        <Text className='mswv-panel-title'>核销暂不可用</Text>
-        <Text className='mswv-panel-line'>{verifyState.notice}</Text>
-        <Text className='mswv-panel-line'>开关默认关闭，由平台开启核销通道；依赖故障与未获授权同样失败关闭，不提供可编辑表单。</Text>
-        <Button id='mswv-closed-back-form' className='mswv-back-form' onClick={() => verification.reset()}>返回表单</Button>
-      </View>}
-      {verifyState.status === 'already' && <View className='mswv-panel mswv-panel-info' role='status'>
-        <Text className='mswv-panel-title'>订单已核销</Text>
-        <Text className='mswv-panel-line'>订单 {verifyState.orderId.trim()} 已完成核销，不可重复核销；重复提交不会产生新的核销记录。</Text>
-        <Text className='mswv-panel-line'>如对核销结果有疑问，请联系平台核对核销记录（含核销人与门店归属）。</Text>
-        <Button id='mswv-already-back-form' className='mswv-back-form' onClick={() => verification.reset()}>返回继续核销其他订单</Button>
-      </View>}
-      {verifyState.status === 'receipt' && receipt && (verified
-        ? <View className='mswv-receipt mswv-receipt-verified' role='status'>
-            <Text className='mswv-receipt-title'>核销成功</Text>
-            <View className='mswv-row'><Text className='mswv-row-label'>订单编号</Text><Text className='mswv-row-value'>{receipt.orderId}</Text></View>
-            <View className='mswv-row'><Text className='mswv-row-label'>尝试编号</Text><Text className='mswv-row-value'>{receipt.attemptId}</Text></View>
-            <View className='mswv-row'><Text className='mswv-row-label'>核销编号</Text><Text className='mswv-row-value'>{receipt.verificationId}</Text></View>
-            <View className='mswv-row'><Text className='mswv-row-label'>核销时间</Text><Text className='mswv-row-value'>{verifyTimeText(receipt.verifiedAt)}</Text></View>
-            <View className='mswv-row'><Text className='mswv-row-label'>订单版本</Text><Text className='mswv-row-value'>{receipt.orderVersion}</Text></View>
-            <Text className='mswv-receipt-hint'>
-              {verifyState.replayed
-                ? '本次为同一请求编号的重试回执：以上为首次成功回执的原始核销时间与订单版本（23 号幂等重放语义），不会产生第二次核销。'
-                : '核销完成；核销记录含操作身份与门店归属，由平台留痕可追溯。同一订单不可重复核销。'}
-            </Text>
-            <Button id='mswv-verify-next' className='mswv-back-form' onClick={() => verification.reset()}>继续核销下一单</Button>
-          </View>
-        : <View className='mswv-receipt mswv-receipt-rejected' role='status'>
-            <Text className='mswv-receipt-title'>{verifyResultText[receipt.resultCode]}</Text>
-            <View className='mswv-row'><Text className='mswv-row-label'>订单编号</Text><Text className='mswv-row-value'>{receipt.orderId}</Text></View>
-            <View className='mswv-row'><Text className='mswv-row-label'>尝试编号</Text><Text className='mswv-row-value'>{receipt.attemptId}</Text></View>
-            <Text className='mswv-receipt-hint'>{verifyResultHint[receipt.resultCode]}</Text>
-            <Text className='mswv-receipt-hint'>本次结果已作为已提交业务结果记录（回执后三字段为空）；订单未核销，请顾客重新出示有效核销码后再提交。</Text>
-            <Button id='mswv-rejected-back-form' className='mswv-back-form' onClick={() => verification.reset()}>返回重新输入核销码</Button>
-          </View>)}
-      {(verifyState.status === 'form' || verifyState.status === 'idle') && <View>
-        {verifyState.pending && <View className='mswv-pending' role='status'>
-          <Text className='mswv-pending-title'>有未确认的核销提交</Text>
-          <Text className='mswv-panel-line'>订单 {verifyState.pending.orderId} 的上次提交结果尚未确认。请保持原订单与核销码（{verifyState.pending.verificationCode}）重新提交：将按原请求编号重试并返回首次回执，不会重复核销。</Text>
-        </View>}
-        <View className='mswv-form'>
-          <Text className='mswv-form-title'>输入核销信息</Text>
-          <View className='mswv-field'>
-            <Text className='mswv-field-label'>订单编号</Text>
-            <Input id='mswv-order-id' className='mswv-field-input' type='number' maxlength={19}
-              placeholder='顾客订单编号（数字）' value={verifyState.orderId}
-              onInput={event => verification.setOrderId(event.detail.value)} />
-          </View>
-          <View className='mswv-field'>
-            <Text className='mswv-field-label'>核销码</Text>
-            <Input id='mswv-code' className='mswv-field-input' type='text' maxlength={128}
-              placeholder='顾客订单详情页出示的核销码' value={verifyState.code}
-              onInput={event => verification.setCode(event.detail.value)} />
-            <Text className='mswv-field-hint'>1至128位大写字母或数字；输入自动按大写提交。</Text>
-          </View>
-          <Button id='mswv-submit' className='mswv-submit' disabled={verifyState.busy} onClick={() => void verification.submit()}>
-            {verifyState.busy ? '核销中…' : '提交核销'}
-          </Button>
-          <Text className='mswv-form-note'>核销前请与顾客当面确认服务已完成；核销完成后可在商家端「核销」tab 的核销记录中查看。</Text>
-        </View>
-      </View>}
-      {(verifyState.status === 'form' || verifyState.status === 'idle') && verifyState.notice && <Text id='mswv-notice' className='mswv-notice'>{verifyState.notice}</Text>}
+      <VerifyExecution state={verifyState} idPrefix='mswv' unit={unit}
+        onOrderId={value => verification.setOrderId(value)} onCode={value => verification.setCode(value)}
+        onSubmit={() => void verification.submit()} onReset={() => verification.reset()}
+        onScan={() => void scanVerification(platform.scan, verification)} />
     </View>
   }
 

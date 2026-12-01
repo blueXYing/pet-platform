@@ -7,19 +7,21 @@ import { switchConsumerTab } from '../../components/navigation/switch'
 import { SubpageHeader, SubpageHeaderSpacer } from '../../components/navigation/subpage-header'
 import { ConsumerPageLayout } from '../../components/page-layout'
 import {
-  OrderVerifyController, actionFor, formatCode, formatInstant, isOrderVerifyScenario, isOrderId,
-  remainingLabel, statusHints, statusLabels, PreviewOrderVerifyRepository, type OrderVerifyScenario,
+  OrderVerifyController, actionFor, formatInstant, isOrderVerifyScenario, isOrderId,
+  statusHints, statusLabels, PreviewOrderVerifyRepository, type OrderVerifyScenario,
 } from '../../order-verify/model'
 import { RealOrderVerifyRepository } from '../../order-verify/repository'
+// 核销二维码（47号 §6 / 45号，2026-12-01）：与订单详情页的核销码区块同一枚码、同一载体格式。
+import { verificationQrPayload } from '../../../shared/verification-qr'
+import { VerificationQrCanvas } from '../../components/verification-qr'
 import './order-verify.css'
 
-// 核销码页（47号 §4 v0.2 C 端凭证路由的最小用户侧闭环）。入口现状（C-004 已交付）：核销码
-// 主入口在订单详情页（consumer/pages/orders/detail，按 OrderActions.canShowVerificationCode
-// 呈现同源核销码区块）；本页按 aftersale 先例保留为显式输入订单号的直连通道，只展示核销码
-// 视图本身，不虚构任何订单字段。preview=1 走本地夹具（设计验收通道，scenario=active|none|
-// expired|invalidated|locked）；真实模式走 GET/POST /api/v1/c/orders/{orderId}/verification-code
-// （开关 pet.verification.credential.http.enabled 默认关闭，未开放期间失败关闭）。码仅在 ACTIVE
-// 显示，页面不缓存、不写日志；刷新沿 api.write 幂等槽，未确认结果只能重试原操作。
+// 核销码页（47号 §4 C 端凭证路由）。45号（2026-12-01）起顾客入口只有订单详情页的核销码区块，
+// 订单详情页不再有跳到本页的按钮；本页只留给开发联调壳（consumer/pages/shell）与深链接，按显式
+// 输入订单号展示核销码视图本身，不虚构任何订单字段。preview=1 走本地夹具（scenario=active|none|
+// expired|invalidated|locked）；真实模式走 GET/POST /api/v1/c/orders/{orderId}/verification-code。
+// 核销码长期有效、只以二维码出示：没有可用码时自动取码一次，页面不缓存、不写日志；未确认结果
+// 只能重试原操作。
 export default function OrderVerifyPage() {
   const route = useRouter()
   const preview = route.params.preview === '1'
@@ -36,19 +38,12 @@ function VerifyScreen({ preview, scenario, initialOrderId }: { preview: boolean;
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
   const [orderId, setOrderId] = useState(isOrderId(initialOrderId) ? initialOrderId : '')
   const [inputError, setInputError] = useState('')
-  const [now, setNow] = useState(() => Date.now())
   const mounted = useRef(true)
   const submitted = useRef<string | null>(null)
   const [info] = useState(() => Taro.getWindowInfo())
   const unit = info.windowWidth / 402
   const style = { '--ovv-unit': `${unit}px`, '--ovv-top': `${info.statusBarHeight || 0}px` } as CSSProperties
 
-  useEffect(() => {
-    mounted.current = true
-    const active = state.view?.status === 'ACTIVE'
-    const timer = active ? setInterval(() => { if (mounted.current) setNow(Date.now()) }, 1000) : null
-    return () => { mounted.current = false; if (timer) clearInterval(timer) }
-  }, [state.view?.status, state.view?.code])
   useEffect(() => () => { controller.dispose() }, [controller])
   // 首次进入带合法 orderId 参数：先补会话校验再读取（coupons 先例，避免 restore 在途误报未登录）。
   useEffect(() => {
@@ -75,8 +70,8 @@ function VerifyScreen({ preview, scenario, initialOrderId }: { preview: boolean;
     else await Taro.switchTab({ url: '/consumer/pages/mine/index' })
   }
   const view = state.view
-  const action = view ? actionFor(view.status) : null
-  const remaining = view?.status === 'ACTIVE' ? remainingLabel(now, view.expiresAt) : ''
+  // 自动取码失败（或上次取码结果未确认）时才有按钮；有在用码时没有任何操作（45号：没有刷新）。
+  const retryable = state.phase === 'ready' && view !== null && (state.pending !== null || actionFor(view.status) !== null)
   return <ConsumerPageLayout page='orderVerify' unit={unit} className='ovv-page' style={style}
     navigation={preview ? { idPrefix: 'ovv', disabled: state.phase === 'loading', onSelect: key => { void switchConsumerTab(key) } } : undefined}>
     <View className='ovv-design'>
@@ -85,7 +80,7 @@ function VerifyScreen({ preview, scenario, initialOrderId }: { preview: boolean;
       <View className='ovv-body'>
         <View className='ovv-card'>
           <Text className='ovv-heading'>查看核销码</Text>
-          <Text className='ovv-hint'>输入本人的订单号，核销码以实时读取为准。核销码主入口在「我的订单」订单详情内（C-004 已交付），本页保留为直连通道。</Text>
+          <Text className='ovv-hint'>输入本人的订单号，核销码以实时读取为准。顾客入口在「我的订单」订单详情内，本页只作开发联调的直连通道。</Text>
           <Input id='ovv-order-id' className='ovv-input' type='text' maxlength={19} value={orderId} placeholder='订单号'
             disabled={state.busy || state.phase === 'loading'} onInput={event => { setOrderId(event.detail.value); setInputError('') }} />
           {inputError && <Text className='ovv-error'>{inputError}</Text>}
@@ -108,19 +103,16 @@ function VerifyScreen({ preview, scenario, initialOrderId }: { preview: boolean;
           <View className='ovv-row'><Text className='ovv-heading'>订单 {view.orderId}</Text><Text className={`ovv-status is-${view.status.toLowerCase()}`}>{statusLabels[view.status]}</Text></View>
           <Text className='ovv-hint'>{statusHints[view.status]}</Text>
           {view.status === 'ACTIVE' && view.code !== null && <View className='ovv-code-panel'>
-            <Text id='ovv-code' className='ovv-code'>{formatCode(view.code)}</Text>
-            <Text id='ovv-code-remaining' className='ovv-hint'>有效期至 {formatInstant(view.expiresAt)}{remaining ? `，剩余 ${remaining}` : ''}</Text>
-            <Text className='ovv-hint'>到店出示该码由商家核销；刷新成功后旧码立即作废。</Text>
+            <VerificationQrCanvas payload={verificationQrPayload(view.orderId, view.code)} designSize={176} />
           </View>}
           {view.status === 'LOCKED' && <Text id='ovv-locked-until' className='ovv-hint'>锁定解除时间：{formatInstant(view.lockedUntil)}</Text>}
-          {view.status === 'EXPIRED' && <Text className='ovv-hint'>原截止时间：{formatInstant(view.expiresAt)}</Text>}
-          {state.pending
-            ? <Button id='ovv-retry-issue' className='ovv-primary' disabled={state.busy} onClick={() => void controller.retry()}>重试原{state.pending.refreshKind === 'INITIAL' ? '取码' : '刷新'}</Button>
-            : action && <Button id='ovv-issue' className='ovv-primary' disabled={state.busy} onClick={() => void controller.issue()}>{action.label}</Button>}
-          {state.busy && <View className='ovv-state' role='status'><Text>正在提交取码/刷新…</Text></View>}
+          {state.busy && <View className='ovv-state' role='status'><Text id='ovv-busy'>正在获取核销码…</Text></View>}
+          {!state.busy && retryable && <Button id='ovv-retry-issue' className='ovv-primary' onClick={() => void (state.pending ? controller.retry() : controller.issue())}>
+            {state.pending ? '重试取码' : '重新获取核销码'}
+          </Button>}
         </View>}
         {state.notice && state.phase !== 'load-error' && <View className='ovv-notice' role='status'><Text id='ovv-notice'>{state.notice}</Text></View>}
-        <View className='ovv-preview-note'><Text>{preview ? '只读预览：本地样例数据，仅用于设计验收，不发起真实请求。' : '页面数据：真实接口（核销码读取/刷新，no-store）。'}</Text></View>
+        <View className='ovv-preview-note'><Text>{preview ? '只读预览：本地样例数据，仅用于设计验收，不发起真实请求。' : '页面数据：真实接口（核销码读取/取码，no-store）。'}</Text></View>
       </View>
     </View>
   </ConsumerPageLayout>

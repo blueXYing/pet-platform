@@ -36,7 +36,8 @@ class VerificationCredentialAcceptanceTest {
  }
  @Test void realPaymentConfirmationReadDoesNotIssueAndInitialCodeValidates(){try(var t=new T()){
   String o=t.ready();assertEquals("NONE",t.read(o).status());assertEquals(0,t.count("SELECT COUNT(*) FROM verification_credential_state"));
-  var c=t.issue(o,"INITIAL");assertTrue(c.code().matches("[0-9A-Z]{32}"));assertEquals(OffsetDateTime.parse(c.issuedAt()).plusMinutes(5),OffsetDateTime.parse(c.expiresAt()));
+  var c=t.issue(o,"INITIAL");assertTrue(c.code().matches("[0-9A-Z]{32}"));assertNull(c.expiresAt());assertNull(c.refreshAfter());assertNull(t.read(o).expiresAt());
+  assertEquals(0,t.count("SELECT COUNT(*) FROM verification_credential WHERE expires_at IS NOT NULL"),"长期有效的码没有有效期");
   assertEquals("VALID",t.check(o,c.code()).resultCode());assertEquals(c.code(),t.read(o).code());assertFalse(c.toString().contains(c.code()));
   assertEquals(1,t.count("SELECT COUNT(*) FROM verification_credential"));assertEquals(0,t.count("SELECT COUNT(*) FROM verification_record"));
   assertFalse(t.text("SELECT GROUP_CONCAT(payload) FROM integration_event_outbox").contains(c.code()));
@@ -70,7 +71,21 @@ class VerificationCredentialAcceptanceTest {
   t.sql("UPDATE verification_credential_state SET locked_until=UTC_TIMESTAMP(3)-INTERVAL 1 SECOND");t.sql("UPDATE verification_credential_risk_attempt SET attempted_at=UTC_TIMESTAMP(3)-INTERVAL 6 MINUTE");
   var fresh=t.issue(o,"INITIAL");assertEquals("VALID",t.check(o,fresh.code()).resultCode());assertEquals("VERIFICATION_CODE_INVALID",t.check(o,c.code()).resultCode());
  }}
- @Test void expiryAutoRotationAndRollingFiveMinuteFailureWindow(){try(var t=new T()){
+ @Test void permanentCodeStaysValidAcrossTimeAndOnlyLegacyFiveMinuteRowsExpire(){try(var t=new T()){
+  // 45号（2026-12-01）：核销码长期有效——签发一年后仍是在用码，既不过期，也不能用 AUTO 换掉。
+  String o=t.ready();var c=t.issue(o,"INITIAL");
+  t.sql("UPDATE verification_credential SET issued_at=issued_at-INTERVAL 365 DAY");assertEquals("ACTIVE",t.read(o).status());assertNull(t.read(o).expiresAt());
+  code(CommonApiCodes.CONFLICT,()->t.issue(o,"AUTO"));assertEquals("VALID",t.check(o,c.code()).resultCode());
+  // 历史旧码（带 5 分钟有效期）仍按时间过期，核销与校验都报已过期，由 AUTO 换成长期有效的新码。
+  t.sql("UPDATE verification_credential SET expires_at=TIMESTAMPADD(MINUTE,5,issued_at)");t.expire();assertEquals("EXPIRED",t.read(o).status());
+  assertEquals("VERIFICATION_CODE_EXPIRED",t.check(o,c.code()).resultCode());var fresh=t.issue(o,"AUTO");assertNull(fresh.expiresAt());
+  assertEquals("VERIFICATION_CODE_INVALID",t.check(o,c.code()).resultCode());assertEquals("VALID",t.check(o,fresh.code()).resultCode());
+  // 数据库约束：有效期要么为空，要么恰好是签发后 5 分钟；其它取值写不进去。
+  assertThrows(org.springframework.dao.DataAccessException.class,()->t.r.f.f.db.jdbc.update("UPDATE verification_credential SET expires_at=TIMESTAMPADD(MINUTE,6,issued_at)"));
+  assertEquals("ACTIVE",t.read(o).status());
+ }}
+ @Test void legacyExpiredCodeRotatesByAutoAndRollingFiveMinuteFailureWindow(){try(var t=new T()){
+  // 历史旧码（5 分钟有效期）过期后的滚动：由 t.expire() 把当前行改成一张已过期的旧码来模拟。
   String o=t.ready();var c=t.issue(o,"INITIAL");t.expire();assertEquals("EXPIRED",t.read(o).status());assertEquals("VERIFICATION_CODE_EXPIRED",t.check(o,c.code()).resultCode());
   t.sql("UPDATE verification_credential_risk_attempt SET attempted_at=UTC_TIMESTAMP(3)-INTERVAL 6 MINUTE");var fresh=t.issue(o,"AUTO");
   assertEquals("VERIFICATION_CODE_INVALID",t.check(o,"BAD1").resultCode());assertEquals("VERIFICATION_CODE_INVALID",t.check(o,"BAD2").resultCode());assertEquals("VALID",t.check(o,fresh.code()).resultCode());

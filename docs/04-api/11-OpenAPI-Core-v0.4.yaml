@@ -44,7 +44,9 @@ paths:
       responses:
         '200':
           description: 'Contract 47 §4 view (this slice): read-only, never creates state or
-            extends validity; Cache-Control: no-store, the code is never cached or logged.'
+            extends validity; Cache-Control: no-store, the code is never cached or logged.
+            47 §7 (2026-12-01): a long-lived code carries expiresAt/refreshAfter = null;
+            only legacy 5-minute codes still carry equal instants.'
           headers:
             Cache-Control:
               schema:
@@ -76,7 +78,7 @@ paths:
       tags:
       - C-Order
       operationId: issueOrderVerificationCredential
-      summary: Issue or refresh a credential
+      summary: Issue a long-lived credential (AUTO only retires an expired legacy code)
       x-implementation-status: IMPLEMENTED_DEFAULT_OFF
       x-default-enabled: false
       x-contract: 47-Verification-Credential-Contract-v0.1.md
@@ -88,9 +90,11 @@ paths:
       - $ref: '#/components/parameters/RequestId'
       responses:
         '200':
-          description: 'Contract 47 §4 issue/refresh (this slice): five-tuple requestId
-            idempotency, protected first-receipt replay, a refresh retires the old code;
-            Cache-Control: no-store.'
+          description: 'Contract 47 §4/§7: five-tuple requestId idempotency, protected
+            first-receipt replay. 47 §7 (2026-12-01): issued codes have no expiry
+            (expiresAt/refreshAfter = null); INITIAL only without a live code, AUTO only
+            for an expired legacy 5-minute code, MANUAL still accepted by the kernel but
+            no longer offered by the mini program; Cache-Control: no-store.'
           headers:
             Cache-Control:
               schema:
@@ -18567,9 +18571,15 @@ components:
         expiresAt:
           type: string
           format: date-time
+          nullable: true
+          description: '47 §7: null for a long-lived code; an instant only for a legacy
+            5-minute code. Always null together with refreshAfter.'
         refreshAfter:
           type: string
           format: date-time
+          nullable: true
+          description: '47 §7: null for a long-lived code; equals expiresAt for a legacy
+            code.'
     VerificationCredentialView:
       type: object
       additionalProperties: false
