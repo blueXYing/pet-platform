@@ -1,0 +1,40 @@
+/* 核销执行面板（48号 K2 v0.3；2026-12-01 自 staff-workbench 页抽出为店长/店员共用，取值保持原页
+   measures/tokens——measures 沿 members 页 12:6591 语言）。单位由页面经 --mvx-unit 注入；按钮一律
+   ".mvx .mvx-*" 复合选择器压制页面级原生 button 重置（家族坑）。 */
+.mvx { display: flex; flex-direction: column; }
+.mvx-state { display: flex; flex-direction: column; gap: calc(var(--mvx-unit) * 6); padding: calc(var(--mvx-unit) * 6) 0; font-size: calc(var(--mvx-unit) * 12.5); line-height: calc(var(--mvx-unit) * 19); color: #577683; }
+.mvx-panel { padding: calc(var(--mvx-unit) * 14); background: #fff; border: calc(var(--mvx-unit) * 1.5) solid #c0ecff; border-radius: calc(var(--mvx-unit) * 14); display: flex; flex-direction: column; gap: calc(var(--mvx-unit) * 10); }
+.mvx-panel-closed { border-color: #f3d6c2; background: #fff8f1; }
+.mvx-panel-info { border-color: #bfe6cf; background: #f4fcf7; }
+.mvx-panel-title { font-size: calc(var(--mvx-unit) * 15); line-height: calc(var(--mvx-unit) * 22); font-weight: 700; color: #7a4a1d; }
+.mvx-panel-closed .mvx-panel-title { color: #a3541e; }
+.mvx-panel-info .mvx-panel-title { color: #1f7a4d; }
+.mvx-panel-line { font-size: calc(var(--mvx-unit) * 12); line-height: calc(var(--mvx-unit) * 18); color: #577683; }
+.mvx .mvx-back-form { margin-top: calc(var(--mvx-unit) * 4); height: calc(var(--mvx-unit) * 36); border-radius: calc(var(--mvx-unit) * 10); border: calc(var(--mvx-unit) * 1.5) solid #5baae8; background: #fff; font-size: calc(var(--mvx-unit) * 13.5); font-weight: 600; color: #167fab; display: flex; align-items: center; justify-content: center; }
+.mvx-pending { padding: calc(var(--mvx-unit) * 12); background: #fffbea; border: calc(var(--mvx-unit) * 1.5) solid #f0dfa8; border-radius: calc(var(--mvx-unit) * 12); display: flex; flex-direction: column; gap: calc(var(--mvx-unit) * 6); }
+.mvx-pending-title { font-size: calc(var(--mvx-unit) * 13); font-weight: 700; color: #7a4a1d; }
+.mvx-form { padding: calc(var(--mvx-unit) * 14); background: #fff; border: calc(var(--mvx-unit) * 1.5) solid #c0ecff; border-radius: calc(var(--mvx-unit) * 14); display: flex; flex-direction: column; gap: calc(var(--mvx-unit) * 12); }
+/* 扫码核销（47号 §6）：表单首位的实心主按钮；其下用一条细分隔线接到手工输入。 */
+.mvx .mvx-scan { height: calc(var(--mvx-unit) * 46); border-radius: calc(var(--mvx-unit) * 12); border: 0; background: #167fab; font-size: calc(var(--mvx-unit) * 15); font-weight: 600; color: #fff; display: flex; align-items: center; justify-content: center; }
+.mvx-divider { display: flex; align-items: center; gap: calc(var(--mvx-unit) * 10); }
+.mvx-divider::before, .mvx-divider::after { content: ''; flex: 1; height: calc(var(--mvx-unit) * 1); background: #d6ecf7; }
+.mvx-divider-text { font-size: calc(var(--mvx-unit) * 12); line-height: calc(var(--mvx-unit) * 18); color: #577683; }
+.mvx-field { display: flex; flex-direction: column; gap: calc(var(--mvx-unit) * 6); }
+.mvx-field-label { font-size: calc(var(--mvx-unit) * 12); color: #577683; }
+.mvx-field-input { height: calc(var(--mvx-unit) * 42); padding: 0 calc(var(--mvx-unit) * 12); background: #f4fbff; border: calc(var(--mvx-unit) * 1.5) solid #bfe3f5; border-radius: calc(var(--mvx-unit) * 10); font-size: calc(var(--mvx-unit) * 14); color: #1d0d07; }
+.mvx-field-hint { font-size: calc(var(--mvx-unit) * 11); line-height: calc(var(--mvx-unit) * 16); color: #9ca3af; }
+.mvx .mvx-submit { height: calc(var(--mvx-unit) * 42); border-radius: calc(var(--mvx-unit) * 12); border: 0; background: #167fab; font-size: calc(var(--mvx-unit) * 15); font-weight: 600; color: #fff; display: flex; align-items: center; justify-content: center; }
+.mvx .mvx-submit[disabled] { background: #a8d5ec; color: #f0faff; }
+.mvx-form-note { font-size: calc(var(--mvx-unit) * 11); line-height: calc(var(--mvx-unit) * 16); color: #9ca3af; }
+.mvx-receipt { padding: calc(var(--mvx-unit) * 14); background: #fff; border: calc(var(--mvx-unit) * 1.5) solid #bfe6cf; border-radius: calc(var(--mvx-unit) * 14); display: flex; flex-direction: column; gap: calc(var(--mvx-unit) * 10); }
+.mvx-receipt-verified { border-color: #9fdcb9; background: #f2fbf6; }
+.mvx-receipt-rejected { border-color: #f3d6c2; background: #fff8f1; }
+.mvx-receipt-title { font-size: calc(var(--mvx-unit) * 16); line-height: calc(var(--mvx-unit) * 24); font-weight: 700; }
+.mvx-receipt-verified .mvx-receipt-title { color: #1f7a4d; }
+.mvx-receipt-rejected .mvx-receipt-title { color: #a3541e; }
+.mvx-row { display: flex; justify-content: space-between; align-items: flex-start; gap: calc(var(--mvx-unit) * 10); padding: calc(var(--mvx-unit) * 5) 0; border-bottom: calc(var(--mvx-unit) * 0.5) solid #e7f4fb; }
+.mvx-row:last-of-type { border-bottom: 0; }
+.mvx-row-label { flex: none; font-size: calc(var(--mvx-unit) * 12); color: #577683; }
+.mvx-row-value { font-size: calc(var(--mvx-unit) * 12); color: #1d0d07; text-align: right; word-break: break-all; }
+.mvx-receipt-hint { font-size: calc(var(--mvx-unit) * 11.5); line-height: calc(var(--mvx-unit) * 17); color: #577683; }
+.mvx-notice { display: block; margin: calc(var(--mvx-unit) * 6) 0 0; font-size: calc(var(--mvx-unit) * 12); line-height: calc(var(--mvx-unit) * 18); color: #7a4a1d; }

@@ -29,6 +29,9 @@ import {
   type OrderVerifyScenario,
 } from '../../order-verify/model'
 import { RealOrderVerifyRepository } from '../../order-verify/repository'
+// 核销二维码（47号 §6，2026-12-01）：同一枚核销码以二维码出示，商家端扫码后填入同一条核销命令。
+import { verificationQrPayload } from '../../../shared/verification-qr'
+import { VerificationQrCanvas } from '../../components/verification-qr'
 import './orders.css'
 
 // C-004 切片：订单详情（只读 + 核销码主入口）。契约 10号 §3.7 + 11号 OrderDetailData：字段
@@ -249,9 +252,11 @@ function VerifyCodeBlock({ preview, scenario, orderId }: { preview: boolean; sce
     {state.phase === 'ready' && view && <View className='ord-verify-body'>
       <Text className='ord-verify-hint'>{statusHints[view.status]}</Text>
       {view.status === 'ACTIVE' && view.code !== null && <View className='ord-code-panel'>
-        <Text id='ord-code' className='ord-code'>{formatCode(view.code)}</Text>
+        <VerificationQrCanvas payload={verificationQrPayload(view.orderId, view.code)} designSize={176} />
         <Text id='ord-code-remaining' className='ord-verify-hint'>有效期至 {formatInstant(view.expiresAt)}{remaining ? `，剩余 ${remaining}` : ''}</Text>
-        <Text className='ord-verify-hint'>到店出示该码由商家核销；刷新成功后旧码立即作废。</Text>
+        <Text className='ord-verify-hint'>到店出示二维码，由商家扫码核销；无法扫码时向商家出示下方核销码。刷新成功后旧码立即作废。</Text>
+        <Text className='ord-code-label'>核销码</Text>
+        <Text id='ord-code' className='ord-code'>{formatCode(view.code)}</Text>
       </View>}
       {view.status === 'LOCKED' && <Text id='ord-locked-until' className='ord-verify-hint'>锁定解除时间：{formatInstant(view.lockedUntil)}</Text>}
       {view.status === 'EXPIRED' && <Text className='ord-verify-hint'>原截止时间：{formatInstant(view.expiresAt)}</Text>}

@@ -24,6 +24,12 @@
 .msvr-panel-line { font-size: calc(var(--msvr-unit) * 12.5); line-height: calc(var(--msvr-unit) * 19); color: #577683; }
 .msvr-notice { display: block; margin: calc(var(--msvr-unit) * 8) 0 0; font-size: calc(var(--msvr-unit) * 12); line-height: calc(var(--msvr-unit) * 18); color: #7a4a1d; }
 
+/* 店长核销执行卡（2026-12-01，47号 §6 扫码核销；无原稿，沿本页记录卡的白卡语言）：常显在列表上方，
+   记录卡自带上距，这里不再加下距。 */
+.msvv-card { padding: calc(var(--msvr-unit) * 15.39); background: #fff; border: calc(var(--msvr-unit) * 1) solid #c0ecff; border-radius: calc(var(--msvr-unit) * 15.39); display: flex; flex-direction: column; gap: calc(var(--msvr-unit) * 10); }
+.msvv-title { font-size: calc(var(--msvr-unit) * 15); line-height: calc(var(--msvr-unit) * 22); font-weight: 700; color: #3c3c3c; }
+.msvv-hint { font-size: calc(var(--msvr-unit) * 12); line-height: calc(var(--msvr-unit) * 18); color: #577683; }
+
 /* 记录卡（Figma 12:7426 DIV-25）：白卡 #c0ecff 描边 1、圆角 15.39、内距 15.39，卡距 11.54。 */
 .msvr-card { margin-top: calc(var(--msvr-unit) * 11.54); padding: calc(var(--msvr-unit) * 15.39); background: #fff; border: calc(var(--msvr-unit) * 1) solid #c0ecff; border-radius: calc(var(--msvr-unit) * 15.39); display: flex; flex-direction: column; }
 /* 行距按节点 margin-wrap 实测：行1 下距 7.69，行2 下距 3.85，行4 上距 7.69。 */

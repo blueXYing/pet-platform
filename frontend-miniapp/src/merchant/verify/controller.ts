@@ -1,5 +1,6 @@
 import { ApiError } from '../../shared/request'
 import { StaleContextError } from '../../shared/workspace'
+import { decodeVerificationQr } from '../../shared/verification-qr'
 import {
   codeProblem, isOrderId, normalizeCode, verificationAvailability, verificationMessage,
   type VerificationDeps, type VerificationReceipt,
@@ -76,6 +77,33 @@ export class VerificationController {
 
   setCode(value: string) {
     if (!this.state.busy) this.publish({ code: value, notice: '' })
+  }
+
+  /**
+   * 扫码结果落表单（47号 §6 核销二维码）：只接受本平台的核销二维码，识别后填入订单编号与核销码并
+   * 回到表单；不自动提交——48号 K2 的 confirmed 必须由操作者点「提交核销」给出。无法识别的内容
+   * 不碰表单（也不会被当成核销码提交，不白计一次无效尝试）。无工作区或通道关闭时不响应。
+   */
+  applyScan(raw: string): boolean {
+    if (!this.active || this.state.busy) return false
+    if (this.state.status === 'entry' || this.state.status === 'closed') return false
+    const scanned = decodeVerificationQr(raw)
+    if (!scanned) {
+      this.publish({ notice: '这不是本平台的核销二维码，请让顾客在订单详情出示。' })
+      return false
+    }
+    this.publish({
+      status: 'form', orderId: scanned.orderId, code: scanned.verificationCode,
+      receipt: null, replayed: false, notice: '已识别核销二维码，请与顾客当面确认服务已完成后提交核销。',
+    })
+    return true
+  }
+
+  /** 扫码本身失败（如相机权限被拒）时的提示；用户取消扫码不提示。 */
+  scanFailed(notice: string) {
+    if (!this.active || this.state.busy) return
+    if (this.state.status !== 'form' && this.state.status !== 'idle') return
+    this.publish({ notice })
   }
 
   formProblems(): string | null {

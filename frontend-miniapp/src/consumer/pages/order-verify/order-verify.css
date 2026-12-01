@@ -19,6 +19,10 @@
 .ovv-status.is-locked { color: #b8860b; }
 .ovv-code-panel { display: flex; flex-direction: column; gap: calc(var(--ovv-unit) * 6); margin-top: calc(var(--ovv-unit) * 12); padding: calc(var(--ovv-unit) * 16) calc(var(--ovv-unit) * 12); border: calc(var(--ovv-unit) * 1.096) dashed #85d2f3; border-radius: calc(var(--ovv-unit) * 8.769); background: #f9fffe; }
 .ovv-code { font-weight: 700; font-size: calc(var(--ovv-unit) * 19); letter-spacing: calc(var(--ovv-unit) * 1.2); line-height: calc(var(--ovv-unit) * 26); color: #1d5f8f; overflow-wrap: anywhere; }
+/* 核销二维码（47号 §6）：居中的白底画布在前，文字码缩小作为无法扫码时的兜底。 */
+.ovv-code-panel .vqr-canvas { align-self: center; margin: calc(var(--ovv-unit) * 2) 0; }
+.ovv-code-label { font-size: calc(var(--ovv-unit) * 11); line-height: calc(var(--ovv-unit) * 17); color: #577683; }
+.ovv-code-panel .ovv-code { font-size: calc(var(--ovv-unit) * 16); letter-spacing: calc(var(--ovv-unit) * 1); line-height: calc(var(--ovv-unit) * 22); }
 .ovv-page .ovv-primary { width: calc(var(--ovv-unit) * 335); max-width: 100%; height: calc(var(--ovv-unit) * 44); margin: calc(var(--ovv-unit) * 16) auto 0; padding: 0; border-radius: calc(var(--ovv-unit) * 9999); background: #5baae8; color: #e4f6f3; font-size: calc(var(--ovv-unit) * 14); font-weight: 500; line-height: calc(var(--ovv-unit) * 44); }
 .ovv-page .ovv-secondary { border: calc(var(--ovv-unit) * 1.096) solid #c0ecff; border-radius: calc(var(--ovv-unit) * 9999); color: #577683; background: #fff; padding: calc(var(--ovv-unit) * 6) calc(var(--ovv-unit) * 14); font-size: calc(var(--ovv-unit) * 13.154); line-height: calc(var(--ovv-unit) * 22); }
 .ovv-page button[disabled] { opacity: .5; }

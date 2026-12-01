@@ -47,3 +47,12 @@ issue首回执orderId/credentialId/credentialVersion/code/issuedAt/expiresAt/ref
 本批仍无商家成功核销的~~公开Controller~~（已由 48号 K2 HTTP 面交付，见 48号 v0.3）、C端页面联调、手动订单号兜底或真实通知送达。原HTTP10的verificationStatus字段由这里完整视图替代，不产生新的ORDER版本读侧。
 
 SQL47新增六张VER表，无生产迁移。停用入口不删除码历史/风控锁/fence；已有改期事实依赖真实VER证据时，不得回退到伪fence或重新接受旧epoch。完整VER-001/VER-002/ORD-003不提前DONE。
+
+## 6. 核销二维码载体（2026-12-01 增补，SSOT §四十三 / CCR-M-VERIFY-QR-001）
+
+产品负责人 2026-12-01 指示顾客端以二维码出示核销码、商家端扫码核销。**本节只定义二维码里装什么，不改 §4 的两条路由与核销码生命周期**：二维码是 §4 `code` 的另一种出示方式，读到的仍是同一枚 5 分钟有效、刷新即废的码。
+
+- **内容**：纯 ASCII 字符串 `PV1:<orderId>:<verificationCode>`。`orderId` 为 §4 的订单号十进制串（1～19 位、非 0 开头、不超过有符号 64 位）；`verificationCode` 严格按本契约现行码格式校验（32 位、字母表 `0-9A-HJKMNP-TVWXYZ`）。订单号 18 位时共 55 个字符。`PV1` 是前缀加载体版本号，用来把本平台的码与网址、其它平台的码区分开；码的格式变化时换版本号，不在 `PV1` 内放宽。
+- **顾客端**：`GET verification-code` 回 `ACTIVE` 时，小程序把上述内容按纠错等级 M 画成二维码（18 位订单号为 33×33 的第 4 版，四周静区 4 格）。二维码随 `code` 同时更换，**页面不缓存、不写日志**，与 §4 对明文码的要求一致；矩阵只在手机本地生成，核销码不发给任何第三方二维码图片服务。
+- **商家端**：扫码结果须先按本节解回 `{orderId, verificationCode}`；前缀、订单号或核销码任一不符即视为「不是本平台的二维码」——不填表、不提交，因而也不产生一次无效尝试去触发 SSOT §三十六 的风控计数。解回后走 48 号 K2 的同一条命令（`POST /merchant/orders/{orderId}/verification`，请求体 `{verificationCode}`），由操作者确认后提交；见 48 号 K2 的增补。
+- 实现索引：编解码在 `frontend-miniapp/src/shared/verification-qr.ts`（不依赖 Taro 与二维码库，可单测）；矩阵生成在 `consumer/components/verification-qr`；展示位为订单详情页核销码区块与核销码直连页，两处都保留文字码作为无法扫码时的兜底。

@@ -172,6 +172,10 @@
 .ord-verify-state { display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--ord-unit) * 8); margin-top: calc(var(--ord-unit) * 8); }
 .ord-code-panel { display: flex; flex-direction: column; gap: calc(var(--ord-unit) * 6); padding: calc(var(--ord-unit) * 14) calc(var(--ord-unit) * 12); border: calc(var(--ord-unit) * 1) dashed #85d2f3; border-radius: calc(var(--ord-unit) * 8); background: #f9fffe; }
 .ord-code { font-weight: 700; font-size: calc(var(--ord-unit) * 19); letter-spacing: calc(var(--ord-unit) * 1.2); line-height: calc(var(--ord-unit) * 26); color: #1d5f8f; overflow-wrap: anywhere; }
+/* 核销二维码（47号 §6；核销码区块无原稿）：居中的白底画布在前，文字码缩小作为无法扫码时的兜底。 */
+.ord-code-panel .vqr-canvas { align-self: center; margin: calc(var(--ord-unit) * 2) 0; }
+.ord-code-label { font-size: calc(var(--ord-unit) * 11); line-height: calc(var(--ord-unit) * 17); color: #577683; }
+.ord-code-panel .ord-code { font-size: calc(var(--ord-unit) * 16); letter-spacing: calc(var(--ord-unit) * 1); line-height: calc(var(--ord-unit) * 22); }
 .ord-verify-action { align-self: flex-start; margin-top: calc(var(--ord-unit) * 8); padding: 0 calc(var(--ord-unit) * 22); border-radius: calc(var(--ord-unit) * 9999); background: #5baae8; color: #e4f6f3; font-size: calc(var(--ord-unit) * 13); line-height: calc(var(--ord-unit) * 36); }
 .ord-verify-link { align-self: flex-start; margin-top: calc(var(--ord-unit) * 10); padding: 0 calc(var(--ord-unit) * 14); border: calc(var(--ord-unit) * 1) solid #c0ecff; border-radius: calc(var(--ord-unit) * 9999); color: #577683; background: #fff; font-size: calc(var(--ord-unit) * 11); line-height: calc(var(--ord-unit) * 30); }
 .ord-verify-note { width: calc(var(--ord-unit) * 343); margin: calc(var(--ord-unit) * 12) calc(var(--ord-unit) * 29) 0; padding: calc(var(--ord-unit) * 12) calc(var(--ord-unit) * 16); background: #fff; border: calc(var(--ord-unit) * 1) solid #c0ecff; border-radius: calc(var(--ord-unit) * 12); font-size: calc(var(--ord-unit) * 11); line-height: calc(var(--ord-unit) * 17); color: #577683; }

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { ApiError } from '../../shared/request'
 import { StaleContextError } from '../../shared/workspace'
 import { ConsumerApi, type LocalStore } from '../../shared/consumer-api'
@@ -10,6 +11,7 @@ import {
 } from '../verify/model'
 import { RealVerificationRepository } from '../verify/repository'
 import { VerificationController } from '../verify/controller'
+import { scanVerification } from '../verify/scan'
 
 async function rejects(call: () => Promise<unknown> | unknown): Promise<unknown> {
   try { await call(); return new Error('NO_THROW') } catch (error) { return error }
@@ -352,4 +354,109 @@ test('real repository: pending() reads only the current workspace coordinates', 
   assert.equal(repository.pending(), null, 'another store\'s journal is not this page\'s business')
   api.scope.replace(null)
   assert.equal(repository.pending(), null)
+})
+
+// ---------------------------------------------------------------------------
+// 扫码核销（47号 §6 核销二维码，2026-12-01）：识别结果落表单但不自动提交；取消、失败、非本平台码
+// 三个分支；店长的核销记录页与员工的员工工作台挂同一份面板，扫码只经平台适配层。
+// ---------------------------------------------------------------------------
+
+const QR_CODE = 'XF5JAY19A3RNT8TY02XSKGQ7MG5Y0QDF'
+
+test('controller: applyScan fills the form from a platform QR and never submits by itself', () => {
+  const deps = new FakeDeps()
+  const controller = new VerificationController(deps)
+  controller.load(merchantContext)
+  controller.setOrderId('111')
+  controller.setCode('OLDVALUE')
+  assert.equal(controller.applyScan(`PV1:120824120890888192:${QR_CODE}`), true)
+  const state = controller.getSnapshot()
+  assert.equal(state.status, 'form')
+  assert.deepEqual({ orderId: state.orderId, code: state.code }, { orderId: '120824120890888192', code: QR_CODE })
+  assert.match(state.notice, /确认服务已完成/)
+  assert.equal(deps.calls.length, 0, 'scanning alone never verifies')
+  controller.dispose()
+})
+
+test('controller: applyScan ignores a foreign QR without touching the form', () => {
+  const deps = new FakeDeps()
+  const controller = new VerificationController(deps)
+  controller.load(merchantContext)
+  controller.setOrderId('777001')
+  controller.setCode('KEEPME1')
+  for (const raw of ['', 'https://pet.example/x', 'PV2:777001:ABC', 'PV1:777001:abc', `PV1:777001:${QR_CODE}X`, 'XF5JAY19 A3RNT8TY']) {
+    assert.equal(controller.applyScan(raw), false, JSON.stringify(raw))
+    const state = controller.getSnapshot()
+    assert.deepEqual({ orderId: state.orderId, code: state.code }, { orderId: '777001', code: 'KEEPME1' })
+    assert.match(state.notice, /不是本平台的核销二维码/)
+  }
+  assert.equal(deps.calls.length, 0)
+  controller.dispose()
+})
+
+test('controller: applyScan is inert without a workspace, when closed, or mid-submit; from a receipt it starts the next order', async () => {
+  const deps = new FakeDeps()
+  const controller = new VerificationController(deps)
+  controller.load(null)
+  assert.equal(controller.applyScan(`PV1:777001:${QR_CODE}`), false)
+  assert.deepEqual([controller.getSnapshot().status, controller.getSnapshot().orderId], ['entry', ''])
+  controller.load(merchantContext)
+  deps.error = new ApiError('COMMON_FORBIDDEN', 403)
+  controller.setOrderId('777001')
+  controller.setCode('ABC123')
+  await controller.submit()
+  assert.equal(controller.getSnapshot().status, 'closed')
+  assert.equal(controller.applyScan(`PV1:777002:${QR_CODE}`), false)
+  assert.equal(controller.getSnapshot().status, 'closed', 'a closed channel is not reopened by scanning')
+  controller.dispose()
+
+  const slow = new FakeDeps()
+  const slowController = new VerificationController(slow)
+  slowController.load(merchantContext)
+  slowController.setOrderId('777001')
+  slowController.setCode('ABC123')
+  let release!: (receipt: VerificationReceipt) => void
+  slow.verify = async () => new Promise(resolve => { release = resolve })
+  const inFlight = slowController.submit()
+  assert.equal(slowController.applyScan(`PV1:777002:${QR_CODE}`), false, 'a submit in flight keeps its payload')
+  assert.equal(slowController.getSnapshot().orderId, '777001')
+  release({ ...verifiedReceipt })
+  await inFlight
+  assert.equal(slowController.getSnapshot().status, 'receipt')
+  assert.equal(slowController.applyScan(`PV1:777002:${QR_CODE}`), true)
+  assert.equal(slowController.getSnapshot().status, 'form')
+  assert.equal(slowController.getSnapshot().orderId, '777002')
+  slowController.dispose()
+})
+
+test('scan: user cancel is silent, camera failure asks for manual input, a read result reaches applyScan', async () => {
+  const deps = new FakeDeps()
+  const controller = new VerificationController(deps)
+  controller.load(merchantContext)
+  await scanVerification(async () => { throw { errMsg: 'scanCode:fail cancel' } }, controller)
+  assert.equal(controller.getSnapshot().notice, '', 'cancelling the camera is not an error')
+  await scanVerification(async () => { throw { errMsg: 'scanCode:fail auth deny' } }, controller)
+  assert.match(controller.getSnapshot().notice, /相机权限/)
+  assert.equal(controller.getSnapshot().status, 'form')
+  await scanVerification(async () => ({ result: ` PV1:120824120890888192:${QR_CODE} ` }), controller)
+  assert.equal(controller.getSnapshot().orderId, '120824120890888192')
+  assert.equal(controller.getSnapshot().code, QR_CODE)
+  assert.match(controller.getSnapshot().notice, /确认服务已完成/)
+  assert.equal(deps.calls.length, 0)
+  controller.dispose()
+})
+
+test('pages: the owner records page and the staff workbench mount the shared panel; scanning goes only through the platform adapter', () => {
+  const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
+  const records = read('../pages/staff-verify/index.tsx')
+  const workbench = read('../pages/staff-workbench/index.tsx')
+  for (const source of [records, workbench]) {
+    assert.match(source, /<VerifyExecution /)
+    assert.match(source, /scanVerification\(platform\.scan, verification\)/)
+    assert.doesNotMatch(source, /Taro\.scanCode/, '20号 §3: scanning goes through the platform adapter only')
+  }
+  // 记录页只在店长语境下挂执行面板（员工仍在员工工作台核销），核销成功后重读记录。
+  assert.match(records, /const ownerHere = state\.status === 'ready' \|\| state\.status === 'closed' \|\| state\.status === 'load-error'/)
+  assert.match(records, /\{ownerHere && <View className='msvv-card' id='msvv-panel'>/)
+  assert.match(records, /if \(verification\.getSnapshot\(\)\.receipt\?\.resultCode === 'VERIFIED'\) void controller\.load\(\)/)
 })

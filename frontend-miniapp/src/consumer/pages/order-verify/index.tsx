@@ -11,6 +11,9 @@ import {
   remainingLabel, statusHints, statusLabels, PreviewOrderVerifyRepository, type OrderVerifyScenario,
 } from '../../order-verify/model'
 import { RealOrderVerifyRepository } from '../../order-verify/repository'
+// 核销二维码（47号 §6，2026-12-01）：与订单详情页的核销码区块同一枚码、同一载体格式。
+import { verificationQrPayload } from '../../../shared/verification-qr'
+import { VerificationQrCanvas } from '../../components/verification-qr'
 import './order-verify.css'
 
 // 核销码页（47号 §4 v0.2 C 端凭证路由的最小用户侧闭环）。入口现状（C-004 已交付）：核销码
@@ -108,9 +111,11 @@ function VerifyScreen({ preview, scenario, initialOrderId }: { preview: boolean;
           <View className='ovv-row'><Text className='ovv-heading'>订单 {view.orderId}</Text><Text className={`ovv-status is-${view.status.toLowerCase()}`}>{statusLabels[view.status]}</Text></View>
           <Text className='ovv-hint'>{statusHints[view.status]}</Text>
           {view.status === 'ACTIVE' && view.code !== null && <View className='ovv-code-panel'>
-            <Text id='ovv-code' className='ovv-code'>{formatCode(view.code)}</Text>
+            <VerificationQrCanvas payload={verificationQrPayload(view.orderId, view.code)} designSize={176} />
             <Text id='ovv-code-remaining' className='ovv-hint'>有效期至 {formatInstant(view.expiresAt)}{remaining ? `，剩余 ${remaining}` : ''}</Text>
-            <Text className='ovv-hint'>到店出示该码由商家核销；刷新成功后旧码立即作废。</Text>
+            <Text className='ovv-hint'>到店出示二维码，由商家扫码核销；无法扫码时向商家出示下方核销码。刷新成功后旧码立即作废。</Text>
+            <Text className='ovv-code-label'>核销码</Text>
+            <Text id='ovv-code' className='ovv-code'>{formatCode(view.code)}</Text>
           </View>}
           {view.status === 'LOCKED' && <Text id='ovv-locked-until' className='ovv-hint'>锁定解除时间：{formatInstant(view.lockedUntil)}</Text>}
           {view.status === 'EXPIRED' && <Text className='ovv-hint'>原截止时间：{formatInstant(view.expiresAt)}</Text>}

@@ -25,6 +25,7 @@ namespace=verification.complete，二进制五元组(namespace,operatorType,oper
 - **merchantId/storeId 服务端解析**：由订单经 `OrderVerificationCredentialFactsApi.locate` 路由到门店 guard；客户端不声明门店或店员（沿 HTTP10 §4.7）。操作身份按 K1 v0.2 链在 guard 事务内解析（OWNER 先行；`pet.verification.staff-identity.enabled` 与 52 号内核双开时 STAFF 路径可用）。
 - **expectedCredentialVersion 服务端解析（本修订新增内部只读 API `VerificationCredentialApi.currentVersion(orderId)`，SYSTEM 作用域、无 guard、不证明资格或授权）**：扫码语义下商家设备不掌握版本号，适配层在命令组装时读取当前 VER 系列 version 传入；命令事务内仍按本契约原样复核（刷新竞态导致不一致时 409 `COMMON_CONFLICT`，商家重扫即可），码哈希校验独立保证只认当前活码。
 - 回执：200 + `orderId/attemptId/resultCode/verificationId/verifiedAt/orderVersion`；`resultCode=VERIFIED` 携带后三字段，无效码/过期码/风险锁为已提交业务结果（200、后三字段 null）。错误：400 参数、401 未登录、403 无权/门拒绝/依赖失败关闭、404 K1 防枚举（未确认/撤权等按不存在处理）、409 `VERIFICATION_BLOCKED_BY_REFUND`/`VERIFICATION_ALREADY_DONE`/`VERIFICATION_NOT_ALLOWED`/`COMMON_CONFLICT`/`IDEMPOTENCY_KEY_CONFLICT`、503 依赖不可用；一律 `Cache-Control: no-store`（12号 §7 状态映射同步增补）。
+- **M 端扫码入口（2026-12-01 增补，SSOT §四十三 / CCR-M-VERIFY-QR-001）**：小程序商家端经平台适配层调起微信扫码，读出 [47号 §6](47-Verification-Credential-Contract-v0.1.md) 的二维码内容并解回 `{orderId, verificationCode}` 后，填入本路由的同一条命令，**由操作者点「确认核销」才提交**——`confirmed` 恒 true、方式恒 SCAN 的服务端语义与幂等都不变，扫码不自动提交；解不回本平台内容的不提交。店长（OWNER）在「核销」页顶部的执行面板、店员（STAFF）在员工工作台的执行面板共用同一实现，两处都保留手工输入。这一条同时补上 2026-11-12 核销执行表单迁入员工工作台后店长没有核销入口的缺口（与本契约 K1「OWNER 可核销」一致）。
 
 ### K3 商家端核销记录读侧（v0.4 修订，2026-11-12 CCR-M-VERIFY-RECORD-001）
 
