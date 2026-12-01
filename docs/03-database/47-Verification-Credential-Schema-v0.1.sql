@@ -1,4 +1,6 @@
 -- V1/V2 approved. Isolated QA migration only; never automatic production DDL.
+-- 2026-12-01（45号 / 47号 v0.3）：核销码长期有效——expires_at 允许为空（新签发的码没有有效期）；
+-- 非空时仍必须是签发后 5 分钟（只可能是历史旧码）。存量库按 86 号增量脚本改造。
 CREATE TABLE verification_credential_state (
  order_id BIGINT PRIMARY KEY, store_id BIGINT NOT NULL, reservation_id BIGINT NOT NULL,
  epoch BIGINT NOT NULL, current_credential_id BIGINT NULL, version BIGINT NOT NULL,
@@ -11,9 +13,9 @@ CREATE TABLE verification_credential (
  appointment_start DATETIME(3) NOT NULL,appointment_end DATETIME(3) NOT NULL,pickup_start DATETIME(3) NULL,return_start DATETIME(3) NULL,
  lookup_key_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,lookup_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
  code_key_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,code_cipher BLOB NOT NULL,
- issued_at DATETIME(3) NOT NULL,expires_at DATETIME(3) NOT NULL,invalidated_at DATETIME(3) NULL,invalidated_reason VARCHAR(32) NULL,
+ issued_at DATETIME(3) NOT NULL,expires_at DATETIME(3) NULL,invalidated_at DATETIME(3) NULL,invalidated_reason VARCHAR(32) NULL,
  UNIQUE KEY uk_vc_generation(order_id,generation),UNIQUE KEY uk_vc_digest(lookup_key_id,lookup_hash),
- CONSTRAINT chk_vc_expiry CHECK(expires_at=TIMESTAMPADD(MINUTE,5,issued_at)),
+ CONSTRAINT chk_vc_expiry CHECK(expires_at IS NULL OR expires_at=TIMESTAMPADD(MINUTE,5,issued_at)),
  CONSTRAINT chk_vc_epoch CHECK(epoch>=0 AND generation>0 AND confirm_round IN(0,1)),
  CONSTRAINT chk_vc_invalidated CHECK((invalidated_at IS NULL AND invalidated_reason IS NULL) OR (invalidated_at IS NOT NULL AND invalidated_reason IS NOT NULL))
 ) ENGINE=InnoDB;

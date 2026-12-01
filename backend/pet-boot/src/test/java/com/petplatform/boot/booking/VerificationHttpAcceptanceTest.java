@@ -121,10 +121,15 @@ class VerificationHttpAcceptanceTest {
             assertTrue(code.matches("[0-9A-Z]{32}"), code);
             assertEquals("1", issued.value("credentialVersion"));
             assertNotNull(issued.value("credentialId"));
-            assertEquals(issued.value("expiresAt"), issued.value("refreshAfter"));
+            // 45号（2026-12-01）：核销码长期有效——签发回执与读视图的有效期字段都是显式 null（键仍在）。
+            assertNull(issued.data().get("expiresAt"));
+            assertNull(issued.data().get("refreshAfter"));
+            assertTrue(issued.toString().contains("\"expiresAt\":null"), issued.toString());
             var active = f.send("GET", cPath, null, f.buyerToken);
             assertEquals("ACTIVE", active.data().get("status"));
             assertEquals(code, active.data().get("code"));
+            assertNull(active.data().get("expiresAt"));
+            assertNull(active.data().get("refreshAfter"));
 
             var replay = f.send("POST", cPath,
                     Map.of("expectedCredentialVersion", "0", "refreshKind", "INITIAL"), headers(f.buyerToken, issueKey));

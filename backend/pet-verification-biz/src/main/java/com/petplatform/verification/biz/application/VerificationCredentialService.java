@@ -40,19 +40,20 @@ public final class VerificationCredentialService implements VerificationCredenti
    if("SUCCEEDED".equals(b.state))return result(b,purpose,Receipt.class);reserved(b);
    var f=orders.requireEligible(c.orderId(),loc.storeId(),system(q));if(!c.context().operatorId().equals(f.location().userId()))throw error(CommonApiCodes.FORBIDDEN);var st=state(f.location(),true);var now=db.now();var old=current(st,f);
    if(st.epoch!=f.confirmRound())throw bad();if(locked(st,now))throw error("VERIFICATION_RISK_LOCKED");if(st.version!=version)throw error(CommonApiCodes.CONFLICT);
-   if("INITIAL".equals(c.refreshKind())&&old!=null||"AUTO".equals(c.refreshKind())&&(old==null||now.isBefore(old.expiresAt)))throw error(CommonApiCodes.CONFLICT);
+   // 45号（2026-12-01）：核销码长期有效。INITIAL 仅用于当前没有在用码；AUTO 只为历史上带 5 分钟有效期的旧码兜底（已过期才可换）。
+   if("INITIAL".equals(c.refreshKind())&&old!=null||"AUTO".equals(c.refreshKind())&&(old==null||!expired(old,now)))throw error(CommonApiCodes.CONFLICT);
    if("MANUAL".equals(c.refreshKind())&&db.refreshCount(st.orderId,IDS.fromApi(loc.userId()),now.minusSeconds(60))>=5)throw error(CommonApiCodes.RATE_LIMITED);
    long id=next(),generation=Math.addExact(st.version,1);String code=protection.generate();var v=values("id",id,"order",st.orderId,"merchant",IDS.fromApi(f.location().merchantId()),"store",st.storeId,"reservation",st.reservationId,
     "epoch",st.epoch,"version",generation,"oldVersion",st.version,"credential",id,"round",f.confirmRound(),"start",local(f.appointmentStart()),"end",local(f.appointmentEnd()),"pickup",local(f.pickupStart()),"returning",local(f.returnStart()),
-    "keyId",protection.keyId(),"hash",protection.digest(protection.keyId(),code),"cipher",protection.protect("CODE:"+id,bytes(code)),"now",now,"expiry",now.plusMinutes(5),"reason","REFRESH",
+    "keyId",protection.keyId(),"hash",protection.digest(protection.keyId(),code),"cipher",protection.protect("CODE:"+id,bytes(code)),"now",now,"expiry",null,"reason","REFRESH",
     "refreshId",next(),"user",IDS.fromApi(loc.userId()),"command",b.id,"kind",c.refreshKind());
    db.invalidate(v);one(db.insertCode(v));one(db.advance(v));one(db.refresh(v));
-   var receipt=new Receipt(c.orderId(),Long.toString(id),Long.toString(generation),code,time(now),time(now.plusMinutes(5)),time(now.plusMinutes(5)));finish(b,purpose,receipt);return receipt;
+   var receipt=new Receipt(c.orderId(),Long.toString(id),Long.toString(generation),code,time(now),null,null);finish(b,purpose,receipt);return receipt;
   });
  });}
  public View read(String order,QueryContext q){return safe(()->{
   validateQuery(q,order);top();return tx.execute(s->{var loc=consumer(order,q);var f=orders.requireEligible(order,loc.storeId(),system(q));if(!q.operatorId().equals(f.location().userId()))throw error(CommonApiCodes.FORBIDDEN);var st=state(f.location(),false);var code=current(st,f);var now=db.now();
-   if(st.epoch!=f.confirmRound())throw bad();String status=locked(st,now)?"LOCKED":code==null?(st.epoch==0?"NONE":"INVALIDATED"):!now.isBefore(code.expiresAt)?"EXPIRED":"ACTIVE";
+   if(st.epoch!=f.confirmRound())throw bad();String status=locked(st,now)?"LOCKED":code==null?(st.epoch==0?"NONE":"INVALIDATED"):expired(code,now)?"EXPIRED":"ACTIVE";
    return new View(order,Long.toString(st.version),status,"ACTIVE".equals(status)?plain(code):null,code==null?null:time(code.expiresAt),code==null?null:time(code.expiresAt),time(st.lockedUntil));
   });
  });}
@@ -88,7 +89,7 @@ public final class VerificationCredentialService implements VerificationCredenti
    if(st.epoch!=f.confirmRound())throw bad();String result="VALID";boolean failed=false;
    if(locked(st,now))result="VERIFICATION_RISK_LOCKED";
    else if(current==null||!MessageDigest.isEqual(bytes(current.lookupHash),bytes(protection.digest(current.lookupKeyId,c.verificationCode())))){result="VERIFICATION_CODE_INVALID";failed=true;}
-   else if(!now.isBefore(current.expiresAt)){result="VERIFICATION_CODE_EXPIRED";failed=true;}
+   else if(expired(current,now)){result="VERIFICATION_CODE_EXPIRED";failed=true;}
    long attempt=next();boolean newLock=failed&&db.failureCount(st.orderId,now.minusMinutes(5))>=2;
    if(newLock){result="VERIFICATION_RISK_LOCKED";one(db.riskLock(values("order",st.orderId,"now",now,"until",now.plusMinutes(15))));
     outbox.publish(new IntegrationEvent<>(Long.toString(next()),"VerificationRiskLockedEvent.v1",1,now.atOffset(ZoneOffset.UTC),"VERIFICATION",c.orderId(),c.context().traceId(),
@@ -146,9 +147,12 @@ public final class VerificationCredentialService implements VerificationCredenti
   if(c==null||!Objects.equals(c.orderId,st.orderId)||!Objects.equals(c.storeId,st.storeId)||!Objects.equals(c.reservationId,st.reservationId)||!Objects.equals(c.epoch,st.epoch)
    ||!str(c.merchantId).equals(f.location().merchantId())||c.confirmRound==null||c.confirmRound!=f.confirmRound()||!Objects.equals(c.generation,st.version)
    ||c.invalidatedAt!=null||c.invalidatedReason!=null||!Objects.equals(c.appointmentStart,local(f.appointmentStart()))||!Objects.equals(c.appointmentEnd,local(f.appointmentEnd()))
-   ||!Objects.equals(c.pickupStart,local(f.pickupStart()))||!Objects.equals(c.returnStart,local(f.returnStart()))||c.issuedAt==null||c.expiresAt==null||!c.issuedAt.plusMinutes(5).equals(c.expiresAt))throw bad();
-  plain(c);return c;
- }
+   ||!Objects.equals(c.pickupStart,local(f.pickupStart()))||!Objects.equals(c.returnStart,local(f.returnStart()))||c.issuedAt==null||!(c.expiresAt==null||c.issuedAt.plusMinutes(5).equals(c.expiresAt)))throw bad();
+   plain(c);return c;
+  }
+  /** 45号：新签发的核销码没有有效期（expiresAt 为空）——长期有效，直到核销完成、改期或退款使其失效；
+   *  只有历史上带 5 分钟有效期的旧码会按时间过期（并由 AUTO 换成长期有效的新码）。 */
+  private static boolean expired(Code c,LocalDateTime now){return c.expiresAt!=null&&!now.isBefore(c.expiresAt);}
  private String plain(Code c){String value=new String(protection.reveal("CODE:"+c.id,c.codeCipher),StandardCharsets.UTF_8);
   if(!value.matches("[0-9A-Z]{32}")||!MessageDigest.isEqual(bytes(c.lookupHash),bytes(protection.digest(c.lookupKeyId,value))))throw bad();return value;}
  void admit(Map<String,Object> key,String purpose,byte[] input){tx.executeWithoutResult(s->{defaults();var v=new LinkedHashMap<>(key);v.put("id",next());v.put("hash",sha(input));v.put("canonical",protection.protect(purpose,input));db.reserve(v);same(db.binding(key),purpose,input);});}
