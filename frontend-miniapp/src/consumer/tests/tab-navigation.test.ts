@@ -49,8 +49,15 @@ test('mine card projection: authenticated shows masked phone, phone-required hon
   if (authenticated.state === 'authenticated') {
     assert.equal(authenticated.nickname, '宠友小白')
     assert.equal(authenticated.phoneMasked, '138****0100')
-    assert.deepEqual(authenticated.stats, { coupons: 6, points: '1280' })
+    // 统计条四格齐全：调用方没给的收藏/足迹读作 null（页面显示"—"）。
+    assert.deepEqual(authenticated.stats, { coupons: 6, points: '1280', favorites: null, footprints: null })
   }
+  // 收藏/足迹总数回填（CCR-C-FAVTRACK-001 D3，2026-12-01 裁决）：给了就原样投影，0 也是真实值。
+  const counted = mineCard({
+    outcome: 'authenticated', nickname: '', phoneMasked: null, guideDismissed: false,
+    stats: { coupons: 0, points: '10', favorites: 0, footprints: 3 },
+  })
+  if (counted.state === 'authenticated') assert.deepEqual(counted.stats, { coupons: 0, points: '10', favorites: 0, footprints: 3 })
   const noNickname = mineCard({ outcome: 'authenticated', nickname: '', phoneMasked: null, guideDismissed: false, stats: { coupons: null, points: null } })
   if (noNickname.state === 'authenticated') {
     assert.equal(noNickname.nickname, '宠友') // 中性兜底，不虚构会员等级等未交付字段
