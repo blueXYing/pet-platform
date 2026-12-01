@@ -88,16 +88,22 @@ test('矩阵：同一内容每次生成一致，钉住纠错等级与掩码选�
   }
 })
 
-test('页面接线：顾客端两处核销码都画二维码，内容由订单号 + 当前核销码生成，且不把码写进日志', () => {
+test('页面接线：顾客端两处核销码都只画二维码（45号：不展示文字码、没有刷新），内容由订单号 + 当前核销码生成，不写日志', () => {
   const detail = readFileSync(new URL('../pages/orders/detail.tsx', import.meta.url), 'utf8')
   const page = readFileSync(new URL('../pages/order-verify/index.tsx', import.meta.url), 'utf8')
   const canvas = readFileSync(new URL('../components/verification-qr/index.tsx', import.meta.url), 'utf8')
   for (const source of [detail, page]) {
     assert.match(source, /<VerificationQrCanvas payload=\{verificationQrPayload\(view\.orderId, view\.code\)\}/)
-    // 文字码保留作兜底：二维码不是核销码的唯一出示方式。
-    assert.match(source, /\{formatCode\(view\.code\)\}/)
+    // 45号：不展示文字码，没有刷新按钮，也没有「有效期至」倒计时。
+    assert.doesNotMatch(source, /formatCode\(|id='ord-code'|id='ovv-code'|ord-code-remaining|ovv-code-remaining/)
+    assert.doesNotMatch(source, /刷新核销码|刷新已过期核销码|id='ord-issue'|id='ovv-issue'/)
     assert.doesNotMatch(source, /console\.(log|info|warn|error)/)
   }
+  // 订单详情页不再有「核销码直连通道（输入订单号）」按钮（45号）。
+  assert.doesNotMatch(detail, /ord-verify-direct|核销码直连通道/)
+  // 没有可用码时自动取码：控制器在读取后自动发起（订单详情页随 orderId、直连页随输入的订单号），失败后才出现重试按钮。
+  assert.match(detail, /void controller\.load\(orderId\)/)
+  assert.match(page, /void controller\.load\(target\)/)
   // 二维码只在本地生成与绘制，不经过任何图片服务。
   assert.doesNotMatch(canvas, /https?:\/\//)
   assert.match(canvas, /verificationQrModules\(payload\)/)
