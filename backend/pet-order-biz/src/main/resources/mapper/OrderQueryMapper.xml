@@ -49,6 +49,26 @@
                reschedule_count, version
         FROM pet_order
     </sql>
+    <!-- Consumer reads only (selectMinePage/selectMineById): the same pet_order facts joined to
+         the order's own service snapshot (unique per order, schema 06) for the placement-time
+         display labels (contract 10 §3.7 amendment, CCR-C-ORDER-LIST-CARD-001). Every pet_order
+         column stays qualified because the snapshot table shares the id/service_id/created_at
+         names; the merchant/store statements below keep the un-qualified mineProjection. -->
+    <sql id="consumerProjection">
+        SELECT pet_order.id, pet_order.order_no, pet_order.user_id, pet_order.merchant_id,
+               pet_order.store_id, pet_order.service_id, pet_order.reservation_id,
+               pet_order.order_stage, pet_order.payment_status, pet_order.verification_status,
+               pet_order.refund_application_status, pet_order.aftersale_status, pet_order.refund_order_id,
+               pet_order.original_amount, pet_order.discount_amount, pet_order.pay_amount, pet_order.refunded_amount,
+               pet_order.original_price, pet_order.flash_discount, pet_order.price_source, pet_order.flash_price_id,
+               pet_order.appointment_start_at, pet_order.appointment_end_at, pet_order.paid_at,
+               pet_order.confirmed_at, pet_order.verified_at,
+               pet_order.canceled_at, pet_order.cancel_reason, pet_order.payment_expire_at,
+               pet_order.reschedule_count, pet_order.version,
+               s.service_name, s.category_name, s.store_name
+        FROM pet_order
+        LEFT JOIN order_service_snapshot s ON s.order_id = pet_order.id
+    </sql>
     <select id="countMine" resultType="long">
         SELECT COUNT(*)
         FROM pet_order
@@ -56,15 +76,15 @@
         <include refid="displayFilter"/>
     </select>
     <select id="selectMinePage" resultType="com.petplatform.order.biz.infrastructure.persistence.entity.OrderQueryViewEntity">
-        <include refid="mineProjection"/>
-        WHERE user_id = #{userId}
+        <include refid="consumerProjection"/>
+        WHERE pet_order.user_id = #{userId}
         <include refid="displayFilter"/>
-        ORDER BY created_at DESC, id DESC
+        ORDER BY pet_order.created_at DESC, pet_order.id DESC
         LIMIT #{limit} OFFSET #{offset}
     </select>
     <select id="selectMineById" resultType="com.petplatform.order.biz.infrastructure.persistence.entity.OrderQueryViewEntity">
-        <include refid="mineProjection"/>
-        WHERE id = #{id} AND user_id = #{userId}
+        <include refid="consumerProjection"/>
+        WHERE pet_order.id = #{id} AND pet_order.user_id = #{userId}
     </select>
     <!-- 07号 §7.1 amendment (contract 58 / CCR-POINTS-TASK-001): pure fact read for the
          points referral kernel. Only the instant is exposed; no session subject is needed. -->

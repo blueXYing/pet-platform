@@ -14,7 +14,10 @@ import java.time.OffsetDateTime;
  * everything under their own guards. The flash-price snapshot tail (contract 77 §6.5,
  * CCR-SVC-FLASH-PRICE-001) carries the list price the order was placed against, the flash
  * discount and LIST/FLASH source as raw facts; LIST orders report the effective price as
- * the original price and a zero discount.
+ * the original price and a zero discount. {@code serviceName}/{@code categoryName}/
+ * {@code storeName} (contract 10 §3.7 amendment, CCR-C-ORDER-LIST-CARD-001) are the labels
+ * captured on the order's own service snapshot at placement time — null when the snapshot row
+ * is absent; they are display labels, never a fresh catalog read.
  */
 public record OrderSnapshotDTO(
         String orderId,
@@ -45,7 +48,10 @@ public record OrderSnapshotDTO(
         OffsetDateTime verifiedAt,
         int rescheduleCount,
         long version,
-        Actions actions
+        Actions actions,
+        String serviceName,
+        String categoryName,
+        String storeName
 ) {
 
     /** OpenAPI11 OrderActions: UI entry points only, never an authorization proof. */

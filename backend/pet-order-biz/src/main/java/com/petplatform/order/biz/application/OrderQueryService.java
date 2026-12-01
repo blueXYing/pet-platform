@@ -207,7 +207,10 @@ public final class OrderQueryService {
                         row.getRefundApplicationStatus(), row.getAftersaleStatus(),
                         row.getRescheduleCount(), row.getPaymentExpireAt(), row.getCanceledAt(),
                         row.getCancelReason(), row.getConfirmedAt(), row.getAppointmentStartAt(),
-                        row.getVerifiedAt()), now));
+                        row.getVerifiedAt()), now),
+                row.getServiceName(),
+                row.getCategoryName(),
+                row.getStoreName());
     }
 
     /**

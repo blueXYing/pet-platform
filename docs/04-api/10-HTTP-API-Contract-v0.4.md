@@ -504,6 +504,22 @@ pageSize
 - `priceSource`：`LIST/FLASH`；`originalPrice`=下单时服务原价；`flashDiscount`=原价−生效价；`discountAmount`=券抵扣（61 号）。金额为两位小数字符串。
 - 订单确认（下单前）读取服务详情的生效价与闪价字段（契约 74 §3.8）；下单请求不携带价格。
 
+订单卡面展示标签（2026-12-01 增补，[CCR-C-ORDER-LIST-CARD-001](../../planning/ccr/CCR-C-ORDER-LIST-CARD-001.md)；小程序「我的订单」按设计源 129:9946 一比一还原所需）。列表项与详情同时返回，旧客户端忽略无影响：
+
+```json
+{
+  "serviceName": "专业美容套餐",
+  "categoryName": "宠物美容",
+  "storeName": "萌宠之家宠物店",
+  "coverUrl": "https://…",
+  "coverUrlExpiresAt": "2026-12-01T08:00:00Z"
+}
+```
+
+- `serviceName`/`categoryName`/`storeName`：下单时写入 `order_service_snapshot` 的展示标签，由订单模块随同一投影读出（内部契约 07 §7.4）；订单没有快照行时为 `null`。不回读目录——服务事后改名不影响历史订单。
+- `coverUrl`/`coverUrlExpiresAt`：服务封面预签名地址（3.3.1 顾客可见规则）。HTTP 适配层按「每个不同服务、每次请求读一次」增补；服务已不可见、服务模块缺席或读取失败时两键为 `null`，订单事实不受影响。客户端在到期后不得继续使用该地址。
+- 不变：`merchantContact`（含完整号码）仍只在详情读侧返回；列表卡片上的「联系电话」动作先读详情再拨号。V1 没有用户主动取消订单的接口，设计稿卡片上的「取消订单」按钮不实现。
+
 ---
 
 ## 3.8 改期

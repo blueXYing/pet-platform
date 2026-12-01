@@ -22048,6 +22048,32 @@ components:
           nullable: true
         merchantContact:
           $ref: '#/components/schemas/OrderMerchantContact'
+        serviceName:
+          type: string
+          nullable: true
+          maxLength: 128
+          description: 下单时服务快照里的服务名（HTTP10 §3.7 增补，CCR-C-ORDER-LIST-CARD-001，2026-12-01；
+            列表项与详情均返回）。订单没有服务快照行时为 null。仅为下单时的展示标签，不回读目录。
+        categoryName:
+          type: string
+          nullable: true
+          maxLength: 64
+          description: 下单时服务快照里的类目名；来源与可空规则同 serviceName。
+        storeName:
+          type: string
+          nullable: true
+          maxLength: 128
+          description: 下单时服务快照里的门店名；来源与可空规则同 serviceName。
+        coverUrl:
+          type: string
+          nullable: true
+          description: 服务封面的预签名地址（HTTP10 §3.3.1 顾客可见规则）。HTTP 适配层按"每个不同服务每次请求读一次"
+            增补；服务已不可见、服务模块缺席或读取失败时为 null——仅做增补，不影响订单事实。
+        coverUrlExpiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 封面地址的签名到期时刻（带偏移 ISO-8601）；到期后客户端不得继续使用该地址。
         actions:
           $ref: '#/components/schemas/OrderActions'
     OrderActions:
