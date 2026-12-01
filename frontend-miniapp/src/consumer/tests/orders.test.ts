@@ -5,9 +5,11 @@ import { readFileSync } from 'node:fs'
 import {
   PREVIEW_VERIFY_ORDER, actionLabels, actionOrder, appointmentWindow, canShowVerifyBlock, decodeOrderDetail,
   decodeOrderPage, displayOrderStatuses, displayStatusLabels, enabledActionLabels, formatOrderInstant,
-  isOrdersScenario, orderCardCover, orderCardTime, orderFactRows, orderReadMessage, orderStatusBadge, statusVariant,
-  validateOrdersFixture, verifyAbsenceNotice, PreviewOrderReadRepository, type OrderDetailView, type OrderFactRow,
+  isOrdersScenario, orderCardCover, orderCardTime, orderFactRows, orderListEntryStatus, orderReadMessage,
+  orderStatusBadge, statusVariant, validateOrdersFixture, verifyAbsenceNotice, PreviewOrderReadRepository,
+  type OrderDetailView, type OrderFactRow,
 } from '../orders/model'
+import { mineEntryNavMethod, mineOrderListUrl } from '../pages/mine/model'
 import { RealOrderReadRepository, isOrderReadUnauthorized } from '../orders/repository'
 import { ApiError } from '../../shared/request'
 import { ConsumerApi, type LocalStore } from '../../shared/consumer-api'
@@ -231,7 +233,7 @@ test('orders list page keeps the warm single header, the Figma card and the deta
   const css = readFileSync(new URL('../pages/orders/orders.css', import.meta.url), 'utf8')
   // 头部：标题行与 tab 同在一个固定头部（.ordl-header），底部只有一条 #c0ecff 压线；没有独立的 tab 带。
   assert.match(page, /<SubpageHeader title='我的订单' backId='ord-back' backIcon=\{ordersBack\} height=\{111\} className='ordl-header'/)
-  assert.match(page, /bottom=\{<ScrollView scrollX className='ordl-tabs'>/)
+  assert.match(page, /bottom=\{<ScrollView scrollX className='ordl-tabs' scrollWithAnimation/)
   assert.match(page, /<SubpageHeaderSpacer height=\{111\} \/>/)
   assert.doesNotMatch(page, /ordl-hero/)
   assert.doesNotMatch(css, /ordl-hero/)
@@ -253,6 +255,32 @@ test('orders list page keeps the warm single header, the Figma card and the deta
   assert.match(page, /const detail = await scope\.run\(undefined, \(\) => repository\.detail\(order\.orderId\)\)[\s\S]{0,200}Taro\.makePhoneCall\(\{ phoneNumber: detail\.merchantContact\.phone \}\)/)
   // 真实模式不再显示「页面数据：真实接口」提示条（设计稿无此元素）；只读预览通道保留。
   assert.match(page, /\{ready && preview && <View className='ord-preview-note'>/)
+  // 入口状态：「我的」页带 displayStatus 进来时作为初始筛选，并把该 tab 滚到可见范围。
+  assert.match(page, /initialStatus=\{orderListEntryStatus\(route\.params\.displayStatus\)\}/)
+  assert.match(page, /useState<DisplayOrderStatus \| null>\(initialStatus\)/)
+  assert.match(page, /scrollIntoView=\{tab === null \? 'ordl-tab-all' : `ordl-tab-\$\{tab\}`\}/)
+  assert.match(page, /<Button id='ordl-tab-all' /)
+  assert.match(page, /<Button key=\{status\} id=\{`ordl-tab-\$\{status\}`\} /)
+  const mine = readFileSync(new URL('../pages/mine/index.tsx', import.meta.url), 'utf8')
+  // 五状态入口带自己的状态；「全部订单」不带。
+  assert.match(mine, /onClick=\{\(\) => open\(mineOrderListUrl\(entry\.status\)\)\}/)
+  assert.match(mine, /id='mine-hub-orders' className='mine-orders-all' hoverClass='none' onClick=\{\(\) => open\(hubOrders\.url\)\}/)
+})
+
+test('orders list entry status accepts only the ten display statuses; anything else reads as 全部', () => {
+  for (const status of displayOrderStatuses) assert.equal(orderListEntryStatus(status), status)
+  // 缺失 / 空串 / 设计稿的「进行中」（不是契约状态）/ 大小写不符 / 未知串。
+  for (const value of [undefined, '', 'IN_PROGRESS', 'pending_service', 'REFUNDED ', '全部']) {
+    assert.equal(orderListEntryStatus(value), null, String(value))
+  }
+})
+
+test('mine order entries link to the list with their own status; 全部订单 carries no parameter', () => {
+  assert.equal(mineOrderListUrl('PENDING_SERVICE'), '/consumer/pages/orders/list?displayStatus=PENDING_SERVICE')
+  assert.equal(mineOrderListUrl('AFTERSALE'), '/consumer/pages/orders/list?displayStatus=AFTERSALE')
+  assert.equal(mineOrderListUrl(null), '/consumer/pages/orders/list')
+  // 带参数的列表地址仍是普通子页跳转（只有商家工作台才 reLaunch）。
+  assert.equal(mineEntryNavMethod(mineOrderListUrl('PENDING_SERVICE')), 'navigateTo')
 })
 
 test('page decoder enforces the paging envelope and rejects oversized item arrays', () => {

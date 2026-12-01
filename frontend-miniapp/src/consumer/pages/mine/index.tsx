@@ -16,7 +16,7 @@ import avatar from '../../assets/profile/avatar.png'
 import stripTop from './assets/strip-top.jpg'
 import clipTop from './assets/clip-top.png'
 import {
-  MINE_ADDRESS_BOOK_URL, MINE_BAIKE_URL, MINE_DEVELOPER_SHELL_URL, MINE_FEEDBACK_URL, MINE_HELP_URL, MINE_POINTS_MALL_URL, MINE_SETTINGS_URL, mineCard, mineEntryNavMethod, mineHubEntries, mineMerchantEntry, phoneGuideCopy,
+  MINE_ADDRESS_BOOK_URL, MINE_BAIKE_URL, MINE_DEVELOPER_SHELL_URL, MINE_FEEDBACK_URL, MINE_HELP_URL, MINE_POINTS_MALL_URL, MINE_SETTINGS_URL, mineCard, mineEntryNavMethod, mineHubEntries, mineMerchantEntry, mineOrderListUrl, phoneGuideCopy,
   type MineApplicationStatus, type MineCard, type MineStats,
 } from './model'
 import './mine.css'
@@ -36,8 +36,9 @@ import './mine.css'
 const GUIDE_KEY = 'pet.c.phone-guide.v1'
 
 const [hubOrders, hubCoupons, hubPoints, hubFavorites, hubFootprints, , hubPets, hubProfile] = mineHubEntries
-// 原稿订单五状态入口：工程订单列表不收状态参数，统一落既有列表页（行为与现状一致）；
-// 角标数按展示状态接真实 total（2026-10-30 视觉对齐 690:10474），读取失败软降级隐藏。
+// 原稿订单五状态入口：带 displayStatus 进入列表页，列表以它为初始筛选（2026-12-01 产品负责人验收；
+// 此前不收状态参数统一落「全部」）；角标数按展示状态接真实 total（2026-10-30 视觉对齐 690:10474），
+// 读取失败软降级隐藏。「进行中」= 待确认（PENDING_CONFIRM），与角标计数同一口径。
 const orderStatusEntries = [
   { key: 'wait', label: '待服务', status: 'PENDING_SERVICE' },
   { key: 'doing', label: '进行中', status: 'PENDING_CONFIRM' },
@@ -347,7 +348,7 @@ export default function MinePage() {
             {orderStatusEntries.map(entry => <Button key={entry.key} id={`mine-order-${entry.key}`}
               className='mine-order-item' hoverClass='none'
               ariaLabel={orderCounts[entry.key] ? `${entry.label}，${orderCounts[entry.key]} 单` : entry.label}
-              onClick={() => open(hubOrders.url)}>
+              onClick={() => open(mineOrderListUrl(entry.status))}>
               <View className='mine-order-ico'><View className={`mi-ord-${entry.key}`} />
                 {orderCounts[entry.key] ? <View className='mi-ord-badge'><Text>{orderCounts[entry.key]}</Text></View> : null}
               </View>

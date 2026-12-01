@@ -30,6 +30,13 @@ export const displayOrderStatuses: readonly DisplayOrderStatus[] = [
 export const isDisplayOrderStatus = (value?: string): value is DisplayOrderStatus =>
   (displayOrderStatuses as readonly string[]).includes(value || '')
 
+/** 「我的订单」列表的入口状态参数名——与 10号 §3.7 的查询参数同名；值为十个展示状态之一。 */
+export const ORDER_LIST_STATUS_PARAM = 'displayStatus'
+/** 入口状态解析（「我的」页五状态入口 / 深链接）：只接受契约十枚举，缺失或未知一律读作「全部」。 */
+export function orderListEntryStatus(value?: string): DisplayOrderStatus | null {
+  return isDisplayOrderStatus(value) ? value : null
+}
+
 export type OrderStage = 'PENDING_PAYMENT' | 'PENDING_CONFIRM' | 'PENDING_SERVICE' | 'COMPLETED' | 'CANCELED'
 export type PaymentStatus = 'INIT' | 'PAYING' | 'PAID' | 'FAILED' | 'CLOSED'
 export type VerificationStatus = 'UNVERIFIED' | 'VERIFIED'

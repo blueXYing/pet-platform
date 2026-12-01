@@ -8,7 +8,7 @@ import { SubpageHeader, SubpageHeaderSpacer } from '../../components/navigation/
 import { ConsumerPageLayout } from '../../components/page-layout'
 import {
   appointmentWindow, displayOrderStatuses, displayStatusLabels, isOrdersScenario, orderCardCover, orderCardTime,
-  orderReadMessage, statusVariant, PreviewOrderReadRepository, type DisplayOrderStatus, type OrderDetailView,
+  orderListEntryStatus, orderReadMessage, statusVariant, PreviewOrderReadRepository, type DisplayOrderStatus, type OrderDetailView,
 } from '../../orders/model'
 import { RealOrderReadRepository, isOrderReadUnauthorized } from '../../orders/repository'
 import ordersBack from './assets/orders-back.svg'
@@ -21,6 +21,8 @@ import './orders.css'
 // 页脚只保留「联系电话」（完整号码仅详情读侧返回，点击先读详情再拨号）；设计稿的「取消订单」
 // 在 V1 没有接口，不渲染。失败关闭：路由未挂载 404、503、网络故障一律不可交互面板，不渲染
 // 虚构数据；401/未登录引导去登录（coupons 先例）。
+// 入口状态（2026-12-01 产品负责人验收）：「我的」页五状态入口带 ?displayStatus=<展示状态> 进来时，
+// 列表以它为初始筛选并把对应 tab 滚到可见；参数缺失或不在契约十枚举内一律读作「全部」。
 type Phase = 'loading' | 'ready' | 'expired' | 'load-error'
 const PAGE_SIZE = 20
 
@@ -29,15 +31,17 @@ export default function OrdersListPage() {
   const preview = route.params.preview === '1'
   const scenario = preview && isOrdersScenario(route.params.scenario) ? route.params.scenario : 'normal'
   const { revision } = useWorkspace(preview ? 'preview' : 'real')
-  return <ListScreen key={revision} preview={preview} scenario={scenario} />
+  return <ListScreen key={revision} preview={preview} scenario={scenario} initialStatus={orderListEntryStatus(route.params.displayStatus)} />
 }
 
-function ListScreen({ preview, scenario }: { preview: boolean; scenario: 'normal' | 'empty' }) {
+function ListScreen({ preview, scenario, initialStatus }: {
+  preview: boolean; scenario: 'normal' | 'empty'; initialStatus: DisplayOrderStatus | null
+}) {
   const { scope } = useWorkspace(preview ? 'preview' : 'real')
   const [repository] = useState(() => preview ? new PreviewOrderReadRepository(scenario) : new RealOrderReadRepository(consumerApi))
   const [phase, setPhase] = useState<Phase>('loading')
   const [orders, setOrders] = useState<readonly OrderDetailView[]>([])
-  const [tab, setTab] = useState<DisplayOrderStatus | null>(null)
+  const [tab, setTab] = useState<DisplayOrderStatus | null>(initialStatus)
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -171,13 +175,15 @@ function ListScreen({ preview, scenario }: { preview: boolean; scenario: 'normal
     <View className='ord-design ordl'>
       <SubpageHeader title='我的订单' backId='ord-back' backIcon={ordersBack} height={111} className='ordl-header'
         onBack={() => void goBack()}
-        bottom={<ScrollView scrollX className='ordl-tabs'>
+        bottom={<ScrollView scrollX className='ordl-tabs' scrollWithAnimation
+          scrollIntoView={tab === null ? 'ordl-tab-all' : `ordl-tab-${tab}`}>
           {/* 契约桶=displayStatus 单值查询（§3.7）+“全部”（不发送参数）。原稿 5 桶（全部/待服务/
               进行中/已完成/已取消，#eaf6f3 容器 + 64x28 子胶囊、激活 #5baae8 白字）中的“进行中”无法用
-              单一 displayStatus 表达，不并入任何桶；十状态桶沿原稿胶囊形态横向滚动承载。 */}
+              单一 displayStatus 表达，不并入任何桶；十状态桶沿原稿胶囊形态横向滚动承载。
+              scrollIntoView 让入口带来的状态（如靠后的「售后中」）落在可见范围内。 */}
           <View className='ordl-tabs-track'>
-            <Button className={`ordl-tab${tab === null ? ' is-active' : ''}`} ariaLabel='全部' onClick={() => chooseTab(null)}><Text>全部</Text></Button>
-            {displayOrderStatuses.map(status => <Button key={status} className={`ordl-tab${tab === status ? ' is-active' : ''}`}
+            <Button id='ordl-tab-all' className={`ordl-tab${tab === null ? ' is-active' : ''}`} ariaLabel='全部' onClick={() => chooseTab(null)}><Text>全部</Text></Button>
+            {displayOrderStatuses.map(status => <Button key={status} id={`ordl-tab-${status}`} className={`ordl-tab${tab === status ? ' is-active' : ''}`}
               ariaLabel={displayStatusLabels[status]} onClick={() => chooseTab(status)}><Text>{displayStatusLabels[status]}</Text></Button>)}
           </View>
         </ScrollView>} />

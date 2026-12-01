@@ -1,6 +1,7 @@
 // 「我的」页投影（用户 2026-10-08 裁决的登录体验层 UI 状态机）。纯函数、无平台依赖，
 // 页面只负责把投影渲染出来；node 测试直接驱动本模块。
 import type { SilentLoginOutcome } from '../../../shared/silent-login'
+import { ORDER_LIST_STATUS_PARAM, type DisplayOrderStatus } from '../../orders/model'
 
 export type MineStats = Readonly<{ coupons: number | null; points: string | null }>
 
@@ -58,6 +59,12 @@ export const MINE_MERCHANT_WORKSPACE_URL = '/merchant/pages/workspace/index'
 // 其余枢纽入口保持 navigateTo 子页栈语义。
 export function mineEntryNavMethod(url: string): 'reLaunch' | 'navigateTo' {
   return url === MINE_MERCHANT_WORKSPACE_URL ? 'reLaunch' : 'navigateTo'
+}
+// 「我的订单」五状态入口 → 列表页（2026-12-01 产品负责人验收）：带 displayStatus（与 10号 §3.7
+// 查询参数同名），列表以它为初始筛选；null = 「全部订单」不带参数。
+export function mineOrderListUrl(status: DisplayOrderStatus | null): string {
+  const base = mineHubEntries[0].url
+  return status === null ? base : `${base}?${ORDER_LIST_STATUS_PARAM}=${status}`
 }
 // 成为服务者入口（32号 §2 七页批次）：落地页半屏面板，接既有商家入驻申请流程。
 export const MINE_BECOME_PROVIDER_URL = '/consumer/pages/become-provider/index'
