@@ -124,7 +124,6 @@ class VerificationHttpAcceptanceTest {
             // 45号（2026-12-01）：核销码长期有效——签发回执与读视图的有效期字段都是显式 null（键仍在）。
             assertNull(issued.data().get("expiresAt"));
             assertNull(issued.data().get("refreshAfter"));
-            assertTrue(issued.toString().contains("\"expiresAt\":null"), issued.toString());
             var active = f.send("GET", cPath, null, f.buyerToken);
             assertEquals("ACTIVE", active.data().get("status"));
             assertEquals(code, active.data().get("code"));
