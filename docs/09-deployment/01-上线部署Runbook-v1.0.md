@@ -266,6 +266,19 @@ done
 - 验收：`SHOW TABLES LIKE 'payment_merchant_onboarding%';` 应有 2 张表；`SHOW COLUMNS FROM settlement_config LIKE 'lakala_%';` 应有 2 列。
 - 回滚：保留表与列（旧代码忽略）；存量商家的商户号/终端号不受开通台账影响。
 
+**核销码长期有效增量（45号 / 47号 v0.3，2026-12-01，既有库执行一次）**：
+
+新代码签发的核销码没有有效期（`verification_credential.expires_at` 为空），而旧表约束强制“有效期 = 签发后 5 分钟”。既有库须在**部署包含该变更的代码之前**执行一次 `86` 号增量脚本放宽列与约束，否则取码会失败关闭。新装库以 `47` 号的建表语句为准（已含放宽后的定义），不要执行本脚本。
+
+```bash
+cd <PLACEHOLDER:仓库检出目录>
+mysql --default-character-set=utf8mb4 -h <PLACEHOLDER:DB_HOST> -u <PLACEHOLDER:业务账号> -p pet_platform < "docs/03-database/86-Verification-Credential-Permanent-Schema-v0.1.sql"
+```
+
+- 验收：`SELECT IS_NULLABLE FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'verification_credential' AND column_name = 'expires_at';` 应为 `YES`。
+- 存量数据不回填：已有的 5 分钟旧码过期后由系统自动换成长期有效的新码。
+- 回滚：脚本不可重复执行。旧代码读到空有效期的码行会失败关闭，所以回滚代码前须确认 `SELECT COUNT(*) FROM verification_credential WHERE expires_at IS NULL AND invalidated_at IS NULL;` 为 0。
+
 ### 3.3 后端构建
 
 ```bash
