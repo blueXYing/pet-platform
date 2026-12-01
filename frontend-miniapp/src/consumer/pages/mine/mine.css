@@ -159,6 +159,9 @@
 .mine-orders-all-text { font-size: calc(var(--mine-unit) * 11); line-height: calc(var(--mine-unit) * 16.5); color: #3c3c3c; }
 .mine-orders-row { display: flex; padding-bottom: calc(var(--mine-unit) * 4); }
 .mine-order-item { flex: 1; display: flex; flex-direction: column; align-items: center; gap: calc(var(--mine-unit) * 6); }
+/* 入口是原生 button，默认 overflow:hidden 会把按原稿向上悬出 2 的角标顶部裁平（2026-12-01 产品负责人验收）；
+   .mine-page 前缀抬特异度压过原生重置（services 5e074a6 / home-city-chip 同法）。 */
+.mine-page .mine-order-item { overflow: visible; }
 .mine-order-ico { position: relative; width: calc(var(--mine-unit) * 36); height: calc(var(--mine-unit) * 36); display: flex; align-items: center; justify-content: center; }
 /* 角标（SPAN-168 族：16 圆 #5baae8 白字 9/13.5；右上 -2 悬出；双位数右锚横向扩展）*/
 .mi-ord-badge {
