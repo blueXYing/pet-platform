@@ -22,7 +22,7 @@ Event08 把 `OrderConfirmedEvent.v1` 的消费方登记为 notification（"通�
 ## 3. 事实披露
 
 - **Event 变更**：`OrderConfirmedEvent.v1` 载荷由七项增为八项，追加 `userId`；eventVersion 仍为 1（此前无任何消费者，沿用 2026-09-29 对 confirmRound 的原地增补先例）。44号原写「客户信息不输出」，本次是经裁决的例外：仅输出顾客账号标识这一项，金额与其它客户信息仍不输出。
-- **两个生产者同步修改**：商家确认（`MerchantOrderService`）与自动确认（`OrderAutoConfirmService`）；自动确认的执行证明（`ORDER_AUTO_CONFIRMED` 日志的证明 JSON = 事件载荷 + eventId）随之由八项增为九项，重放/恢复时的证明校验同步放宽：九项证明须带顾客 `userId` 且等于订单下单顾客，增补前写入的八项证明仍被接受（否则存量自动确认订单在重放时会报 `CONFIRMATION_PROOF_INVALID`——本机验收类首轮即抓到）。
+- **两个生产者同步修改**：商家确认（`MerchantOrderService`）与自动确认（`OrderAutoConfirmService`）；自动确认的执行证明（`ORDER_AUTO_CONFIRMED` 日志的证明 JSON = 事件载荷 + eventId）随之由八项增为九项，订单域三处证明校验（`OrderAutoConfirmService`、`OrderVerificationCredentialFactsApiImpl`、`OrderRefundApplicationApiImpl`）同步放宽：九项证明须带顾客 `userId` 且等于订单下单顾客，增补前写入的八项证明仍被接受。
 - **无 Schema / HTTP 契约变化**：复用既有 `notification` 表与 §3.15 收件箱读侧；小程序解码器对 `messageType` 是通用大写词校验，新类型不会让旧版小程序失败（旧版只是不显示跳转按钮）。
 - **与 PR #248 的关系**：没有 #248，这条事件在消费者上线前会堵死队列；两者需一起部署（或先合 #248）。
 - **顺带发现（未处理）**：Outbox 分发器读回的 `occurredAt` 经 JDBC 连接时区转换（`serverTimezone=Asia/Shanghai`），与载荷里带明确偏移的时间串不是同一时区口径；通知落库时间以载荷为准。其它消费 `event.occurredAt()` 当时间戳用的消费者可能同样受影响，需单独核查。
