@@ -10,6 +10,7 @@
 - 新 `pet.payment.dispatch` 配置要求：`environment` 明确 SIT 或 PRODUCTION、`app-id`、`merchant-serial`、`merchant-private-key-path`（RSA-2048 PKCS8 PEM）、`platform-serial`、`platform-certificate-path`（X.509 平台验签证书）、`parameter-key-path`（文件内为 32 字节 AES 密钥的 Base64）、`out-org-code`、`subject`、`request-ip`、`notify-url`。
 - 启动 JVM 必须提供 `-Djdk.httpclient.disableRetryConnect=true`，并禁止全方法自动重试；运行中设置同名系统属性不能解除启动门禁。该前提仍不等于渠道恰好执行一次。
 - `terminal-close-capability` 默认 false。在真实渠道最终关闭语义核实前保持 false；测试替身显式 true 只用于验证内部流程。
+  - **2026-12-02 更新（产品负责人裁决）**：已在 `application-dev/test/prod.yml` 各显式写为 `true`（`application.yml` 基础层仍为 `false`，登记见 [21号清单 §2.2](../../../../docs/08-engineering/21-部署开关组合清单-v1.0.md)）。依据=真实通道回执证实关单后查单返回 `CLOSE`。此前该键从未写入任何档案（Spring 对缺失的 boolean 绑定为 `false`），等于各环境一直是关的：点过「去支付」的未付订单在支付窗口到期后既不能再付、也永远不会被关闭。
 
 配置文件不得提交商户私钥或 AES 密钥。不得直接覆盖 AES 密钥进行轮换：现有参数解密和身份等值核验依赖原密钥，需另行设计版本兼容与迁移。短期参数不能因无法解密而重新预下单。
 

@@ -29,6 +29,8 @@ pet:
     enabled: true
     dispatch:
       environment: ${LAKALA_ENV:PRODUCTION}
+      # 2026-12-02 产品负责人裁决：真实通道关单后查单返回 CLOSE 已由回执证实（见 21 号清单）。
+      terminal-close-capability: true
     center:
       demo:
         enabled: false
