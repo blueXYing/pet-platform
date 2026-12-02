@@ -12,8 +12,16 @@ public class NotificationInboxEntity {
   private String title;
   private String content;
   private Boolean mandatoryInbox;
-  private java.time.OffsetDateTime readAt;
-  private java.time.OffsetDateTime createdAt;
+  /**
+   * {@code read_at} / {@code created_at} are DATETIME columns holding UTC wall-clock time (every
+   * writer stores UTC). They are mapped as {@link java.time.LocalDateTime} on purpose: MyBatis
+   * reads and writes that type literally, so the value no longer depends on the JDBC connection's
+   * time zone. Mapped as OffsetDateTime they were interpreted in the connection zone — on an
+   * Asia/Shanghai connection every notification read 8 hours early (2026-12-02). The service
+   * converts to instants with {@link java.time.ZoneOffset#UTC}.
+   */
+  private java.time.LocalDateTime readAt;
+  private java.time.LocalDateTime createdAt;
 
   public Long getId() { return id; }
   public void setId(Long id) { this.id = id; }
@@ -35,8 +43,8 @@ public class NotificationInboxEntity {
   public void setContent(String content) { this.content = content; }
   public Boolean getMandatoryInbox() { return mandatoryInbox; }
   public void setMandatoryInbox(Boolean mandatoryInbox) { this.mandatoryInbox = mandatoryInbox; }
-  public java.time.OffsetDateTime getReadAt() { return readAt; }
-  public void setReadAt(java.time.OffsetDateTime readAt) { this.readAt = readAt; }
-  public java.time.OffsetDateTime getCreatedAt() { return createdAt; }
-  public void setCreatedAt(java.time.OffsetDateTime createdAt) { this.createdAt = createdAt; }
+  public java.time.LocalDateTime getReadAt() { return readAt; }
+  public void setReadAt(java.time.LocalDateTime readAt) { this.readAt = readAt; }
+  public java.time.LocalDateTime getCreatedAt() { return createdAt; }
+  public void setCreatedAt(java.time.LocalDateTime createdAt) { this.createdAt = createdAt; }
 }

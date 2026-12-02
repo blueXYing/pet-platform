@@ -74,13 +74,19 @@ final class MySqlNotificationTestDatabase implements AutoCloseable {
   }
 
   private static DataSource source(String url, String user, String password) {
+    return source(url, user, password, "UTC", "+00:00");
+  }
+
+  private static DataSource source(
+      String url, String user, String password, String connectionZone, String sessionZone) {
     return new DriverManagerDataSource(
-        url + "?allowPublicKeyRetrieval=true&useSSL=false&connectionTimeZone=UTC", user, password) {
+        url + "?allowPublicKeyRetrieval=true&useSSL=false&connectionTimeZone=" + connectionZone,
+        user, password) {
       @Override
       public Connection getConnection() throws SQLException {
         Connection connection = super.getConnection();
         try (var statement = connection.createStatement()) {
-          statement.execute("SET SESSION time_zone = '+00:00'");
+          statement.execute("SET SESSION time_zone = '" + sessionZone + "'");
           return connection;
         } catch (SQLException failure) {
           connection.close();
@@ -92,6 +98,27 @@ final class MySqlNotificationTestDatabase implements AutoCloseable {
 
   DataSource dataSource() {
     return dataSource;
+  }
+
+  /**
+   * A second pool to the same database shaped like the deployed one
+   * (serverTimezone=Asia/Shanghai): driver conversions and the session zone are both +08:00.
+   * Code that is correct only on the UTC pool fails here — which is what production did.
+   */
+  DataSource shanghaiDataSource() {
+    return source(url() + name, user(), password(), "Asia/Shanghai", "+08:00");
+  }
+
+  private static String url() {
+    return System.getenv().getOrDefault("PLAT003_MYSQL_URL", "jdbc:mysql://127.0.0.1:33440/");
+  }
+
+  private static String user() {
+    return System.getenv().getOrDefault("PLAT003_MYSQL_USER", "root");
+  }
+
+  private static String password() {
+    return System.getenv().getOrDefault("PLAT003_MYSQL_PASSWORD", "");
   }
 
   JdbcTemplate jdbc() {

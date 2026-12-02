@@ -1,15 +1,15 @@
-/* 消息族页面（设计源：Figma 新版 file bp2vpcjjA5vZbHvtKkA8wl；消息主页 116:5219，变体 690:9623/690:10109
-   与其同构；列表行借用子稿 116:5755/116:6068/116:6213/116:6311 的行结构。官方变量：主蓝 #5baae8、
-   中蓝/描边 #c0ecff、浅蓝底 #f0fbff；头部米色 #fff6e5 取自原稿 Rectangle 36 填充。
+/* 消息族页面（设计源：Figma file bp2vpcjjA5vZbHvtKkA8wl；消息主页 116:5219，变体 690:9623/690:10109
+   与其同构。2026-12-02 按主稿复核：列表行结构改回主稿 116:5528（首版借用子稿的行结构）。
+   官方变量：主蓝 #5baae8、中蓝/描边 #c0ecff、浅蓝底 #f0fbff；头部米色 #fff6e5 取自原稿 Rectangle 36 填充。
    画板宽 402：所有尺寸用 calc(var(--messages-unit) * N) 一比一映射设计稿 px。
    状态一律 className 变体（messages-mode-* / messages-state-*），不用 data-* 选择器；
-   button 原生重置走 .messages-design button（0-1-1），按钮自身不带 CSS margin，间距由父级 flex/gap 出。 */
+   button 原生重置走 .messages-design button（0-1-1），按钮自身不带 CSS margin，间距由父级 flex 出。 */
 .messages-page { min-height: 100vh; background: #f0fbff; color: #1d0d07; font-family: Roboto, Arial, 'Microsoft YaHei', sans-serif; }
 .messages-subpage { padding-top: var(--messages-top, 0px); }
 .messages-design button { margin: 0; padding: 0; border: 0; background: transparent; line-height: normal; font-weight: normal; color: inherit; }
 .messages-design button::after { border: 0; }
 
-/* 头部：原稿 116:5219 米色区（0..158）内含标题行与快捷入口行；列表态左对齐标题 + 右侧设置齿轮，
+/* 头部：原稿 116:5219 米色区（0..158）内含标题行与快捷入口行；列表态左对齐标题 + 右上放大镜（承载通知偏好），
    详情态沿子稿（116:5755 等）居中标题 + 左侧返回。 */
 .messages-header {
   position: relative;
@@ -41,7 +41,7 @@
 .messages-mode-detail #messages-back { position: absolute; left: calc(var(--messages-unit) * 28); }
 
 /* 快捷入口：原稿 y=83 的四个 48x66 入口（图标圆 48 #c0ecff + 10px 标签），左右边距 30、间距 50。
-   V1 无对应后端分类与计数，原稿 14x14 角标不渲染（登记表 §4.6 偏差）。 */
+   V1 无对应后端分类与计数，原稿 14x14 角标不渲染（登记表 §4.8 偏差）。 */
 .messages-quick {
   display: flex;
   justify-content: space-between;
@@ -58,6 +58,7 @@
   border-radius: 50%;
   background: #c0ecff;
 }
+/* 原稿图标框 25x24 含约 10% 内边距，切图按字形 20px 导出：按 20x20 显示即一比一，不放大。 */
 .messages-quick-img { width: calc(var(--messages-unit) * 20); height: calc(var(--messages-unit) * 20); }
 .messages-quick-label {
   margin-top: calc(var(--messages-unit) * 6);
@@ -67,30 +68,50 @@
   text-align: center;
 }
 
-/* 主体：浅蓝底 #f0fbff（原稿 Rectangle 37）。原稿 huaban 纸纹底图为 962KB 纹理噪点，
-   视觉不可辨，按纯色替代（登记表 §4.6 偏差）。 */
-.messages-body { padding: calc(var(--messages-unit) * 12) 0 calc(var(--messages-unit) * 24); background: #f0fbff; }
+/* 主体：原稿 4px #c0ecff 压线（y=250）+ 浅蓝底 #f0fbff（Rectangle 37）。原稿在压线与分区标题之间是
+   创作中心卡（V1 不做）与 huaban 纸纹底图（仅在该卡四周露出），两者都不渲染，分区标题直接接在压线后。 */
+.messages-body {
+  padding: calc(var(--messages-unit) * 13) 0 calc(var(--messages-unit) * 24);
+  border-top: calc(var(--messages-unit) * 4) solid #c0ecff;
+  background: #f0fbff;
+}
 .messages-line { padding: calc(var(--messages-unit) * 16) 0; text-align: center; font-size: calc(var(--messages-unit) * 12); color: #577683; }
 
-/* 通知列表行：子稿行结构（头像 44 圆 + 文本两行 + 右侧 18.75 橙色箭头 #ea9340）。
-   V1 通知无发件人头像字段，用平台占位头像（登记表 §4.6 偏差）；未读点沿主页聊天行
-   12x12 主蓝 + 2px #f8f5ee 描边落在头像右下角。 */
+/* 分区标题：原稿 116:5524 H2「聊天」（y=279、14/700/#1d0d07，左边距 13+16）。V1 无私信，这里承载站内通知，标题为「通知」。 */
+.messages-section { margin-right: calc(var(--messages-unit) * 14); margin-left: calc(var(--messages-unit) * 13); }
+.messages-section-title {
+  display: block;
+  padding: 0 0 calc(var(--messages-unit) * 4) calc(var(--messages-unit) * 16);
+  font-size: calc(var(--messages-unit) * 14);
+  font-weight: 700;
+  line-height: calc(var(--messages-unit) * 20);
+  color: #1d0d07;
+}
+
+/* 通知列表行：主稿 116:5529 行结构——行高 73（上 12 / 下 13）、左右内边距 16、头像与文本间距 12、
+   行底 1px #c0ecff 分隔线；头像 48 圆；标题 14/500 #1d0d07 + 时间 10 #3c3c3c 右置；摘要 12/16 #3c3c3c 单行截断；
+   未读 = 头像右下 12 蓝点（2px #f8f5ee 描边）+ 右侧 16 蓝色数字胶囊（9px 字）。
+   通知没有发件人头像字段，行首用原稿官方账号头像切图（登记表 §4.8 偏差）。 */
 .messages-list { display: flex; flex-direction: column; }
 /* 行本体是 button：选择器抬到 (0,2,0) 以压过 .messages-design button 原生重置 (0,1,1) 的 padding。 */
 .messages-design .messages-item {
   display: flex;
   align-items: center;
   width: 100%;
+  height: calc(var(--messages-unit) * 73);
   box-sizing: border-box;
-  padding: calc(var(--messages-unit) * 11.5) calc(var(--messages-unit) * 16);
+  padding: calc(var(--messages-unit) * 12) calc(var(--messages-unit) * 16) calc(var(--messages-unit) * 13);
+  border-bottom: 1px solid #c0ecff;
+  border-radius: 0;
   text-align: left;
+  overflow: hidden;
 }
-.messages-item-side { position: relative; width: calc(var(--messages-unit) * 44); height: calc(var(--messages-unit) * 44); flex-shrink: 0; }
-.messages-item-avatar { width: 100%; height: 100%; border-radius: 50%; background: #c0ecff; }
+.messages-item-side { position: relative; width: calc(var(--messages-unit) * 48); height: calc(var(--messages-unit) * 48); flex-shrink: 0; }
+.messages-item-avatar { display: block; width: 100%; height: 100%; border-radius: 50%; background: #c0ecff; }
 .messages-dot {
   position: absolute;
-  right: calc(var(--messages-unit) * -1);
-  bottom: calc(var(--messages-unit) * -1);
+  left: calc(var(--messages-unit) * 36);
+  top: calc(var(--messages-unit) * 36);
   width: calc(var(--messages-unit) * 12);
   height: calc(var(--messages-unit) * 12);
   box-sizing: border-box;
@@ -98,8 +119,8 @@
   background: #5baae8;
   border: 2px solid #f8f5ee;
 }
-.messages-item-main { flex: 1; min-width: 0; margin-right: calc(var(--messages-unit) * 12); margin-left: calc(var(--messages-unit) * 12); display: flex; flex-direction: column; gap: calc(var(--messages-unit) * 4); }
-.messages-item-head { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--messages-unit) * 8); }
+.messages-item-main { flex: 1; min-width: 0; margin-left: calc(var(--messages-unit) * 12); display: flex; flex-direction: column; justify-content: center; }
+.messages-item-head { display: flex; align-items: center; justify-content: space-between; height: calc(var(--messages-unit) * 20); }
 .messages-item-title {
   flex: 1;
   min-width: 0;
@@ -111,8 +132,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.messages-item-meta { flex-shrink: 0; font-size: calc(var(--messages-unit) * 10); line-height: calc(var(--messages-unit) * 12); color: #5baae8; }
+.messages-item-meta { flex-shrink: 0; margin-left: calc(var(--messages-unit) * 8); font-size: calc(var(--messages-unit) * 10); line-height: calc(var(--messages-unit) * 12); color: #3c3c3c; }
+.messages-item-line { display: flex; align-items: center; justify-content: space-between; height: calc(var(--messages-unit) * 16); margin-top: calc(var(--messages-unit) * 4); }
 .messages-item-content {
+  flex: 1;
+  min-width: 0;
   font-size: calc(var(--messages-unit) * 12);
   line-height: calc(var(--messages-unit) * 16);
   color: #3c3c3c;
@@ -120,9 +144,22 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.messages-item-chevron { width: calc(var(--messages-unit) * 19); height: calc(var(--messages-unit) * 19); flex-shrink: 0; }
+.messages-unread {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  min-width: calc(var(--messages-unit) * 16);
+  height: calc(var(--messages-unit) * 16);
+  margin-left: calc(var(--messages-unit) * 8);
+  padding: 0 calc(var(--messages-unit) * 4);
+  border-radius: 999px;
+  background: #5baae8;
+  color: #f8f5ee;
+  font-size: calc(var(--messages-unit) * 9);
+  line-height: calc(var(--messages-unit) * 16);
+  text-align: center;
+}
 
-/* 详情/空态/错误态卡片：白卡 + #c0ecff 描边（原稿卡片语言）。 */
+/* 详情/空态/错误态卡片：白卡 + #c0ecff 描边（原稿卡片语言；原稿无对应画板）。 */
 .messages-card {
   margin: calc(var(--messages-unit) * 8) calc(var(--messages-unit) * 13) 0;
   padding: calc(var(--messages-unit) * 12);

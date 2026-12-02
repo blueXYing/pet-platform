@@ -14,6 +14,7 @@ import com.petplatform.notification.api.dto.NotificationTypes.ReadReceipt;
 import com.petplatform.notification.biz.infrastructure.persistence.NotificationInboxStore;
 import com.petplatform.notification.biz.infrastructure.persistence.entity.NotificationInboxEntity;
 import java.time.Clock;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -83,7 +84,12 @@ public final class NotificationInboxService {
     } catch (IllegalArgumentException invalidPrincipal) {
       throw new ApiException(CommonApiCodes.UNAUTHORIZED, "authenticated user id is invalid");
     }
-    var readAt = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MILLIS).atOffset(ZoneOffset.UTC);
+    // The inbox stores UTC wall-clock DATETIME (see NotificationInboxEntity): bind the read time
+    // as a UTC LocalDateTime so the stored value does not depend on the connection time zone.
+    var readAt = clock.instant()
+        .truncatedTo(java.time.temporal.ChronoUnit.MILLIS)
+        .atOffset(ZoneOffset.UTC)
+        .toLocalDateTime();
     return store.write(mapper -> {
       NotificationInboxEntity row = mapper.selectInboxItem(id, receiverId);
       if (row == null) notFound();
@@ -96,8 +102,13 @@ public final class NotificationInboxService {
           row.setReadAt(readAt);
         }
       }
-      return new ReadReceipt(IDS.toApi(id), row.getReadAt());
+      return new ReadReceipt(IDS.toApi(id), utc(row.getReadAt()));
     });
+  }
+
+  /** UTC wall-clock column value -> instant; null stays null. */
+  private static OffsetDateTime utc(java.time.LocalDateTime column) {
+    return column == null ? null : column.atOffset(ZoneOffset.UTC);
   }
 
   private static NotificationItem item(NotificationInboxEntity row) {
@@ -120,8 +131,8 @@ public final class NotificationInboxService {
         row.getBizId() == null ? null : IDS.toApi(row.getBizId()),
         row.getTitle(),
         row.getContent(),
-        row.getReadAt(),
-        row.getCreatedAt());
+        utc(row.getReadAt()),
+        utc(row.getCreatedAt()));
   }
 
   private static long userId(QueryContext context) {

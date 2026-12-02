@@ -5,22 +5,26 @@ import { ConsumerPageLayout } from '../../components/page-layout'
 import { RootTabBarSpacer } from '../../components/navigation/root-tab-bar-spacer'
 import { TabBar } from '../../components/navigation/tab-bar'
 import { MessagesController, jumpLabelFor, routeForNotification } from '../../notifications/messages'
+import { notificationTime } from '../../../shared/notifications/time'
 import { realNotificationDeps } from '../../notifications/messages-runtime'
 import backIcon from '../../assets/messages/header-back.png'
 import gearIcon from '../../assets/messages/header-gear.png'
-import chevronIcon from '../../assets/messages/row-chevron.png'
 import entryInteractionIcon from '../../assets/messages/entry-interaction.png'
 import entryLikesIcon from '../../assets/messages/entry-likes.png'
 import entryFollowsIcon from '../../assets/messages/entry-follows.png'
 import entryCommentsIcon from '../../assets/messages/entry-comments.png'
-import avatarPlaceholder from '../../assets/profile/avatar.png'
+import platformAvatar from '../../assets/messages/sender-platform.jpg'
 import './index.scss'
 
-// 消息族页面视觉源（2026-10-12 Figma 新版，file bp2vpcjjA5vZbHvtKkA8wl）：
-// 消息主页 116:5219（690:9623 与其逐节点同构、690:10109 仅多一组重复 tabbar，均取 116:5219 语义）；
-// 通知列表行结构借用子稿 116:5755 互动消息 / 116:6068 赞和收藏 / 116:6213、116:6311 新增关注（评论@）。
-// V1 范围排除：聊天会话区（117:8821，V1 无私信 IM）、创作中心卡（宠友圈族不做）；
-// 四个快捷入口按原稿做视觉分区（V1 后端无对应分类/计数，原稿角标不渲染，见登记表 §4.6）。
+// 消息族页面视觉源（Figma file bp2vpcjjA5vZbHvtKkA8wl，主稿 116:5219「消息」；2026-12-02 按主稿复核重做，
+// 首版 2026-10-12 的行结构借自子稿，已改回主稿）。逐块对照主稿：
+// - 头部米色区 #fff6e5（0..158）：标题「消息」+ 右上放大镜（原稿 116:5447 切图，承载「通知偏好」入口）；
+// - 四个快捷入口（y=83、48 圆 #c0ecff + 10px 标签）：V1 后端没有对应的分类与计数，按视觉分区呈现、不渲染角标；
+// - 列表区（原稿 116:5528）：行高 73、48 圆头像、标题 14/500 + 时间 10 右置、单行摘要、
+//   未读 = 头像右下 12 蓝点 + 右侧 16 蓝色数字胶囊、行间 #c0ecff 分隔线。
+// V1 范围排除（登记表 §4.8）：原稿列表是私信会话（V1 无 IM），这里承载的是站内通知，分区标题用「通知」；
+// 创作中心卡（宠友圈创作功能）不渲染；原稿 huaban 纸纹底图只在该卡四周露出，按纯色 #f0fbff 替代。
+// 通知没有发件人头像字段：行首用原稿「官方账号」头像切图（116:5591）。时间标签见 shared/notifications/time.ts。
 // 功能/契约零改动：控制器、状态机、跳转白名单、按钮 id 与交互全部保持，仅重排视觉。
 // tabbar+login slice (2026-10-08): this page is a native tabBar page; the back button only
 // renders when actually stacked (tab entry is a page-stack root) and the 401 guide leads to the
@@ -60,6 +64,8 @@ export default function MessagesPage() {
     '--messages-top': `${windowInfo.statusBarHeight || 0}px`,
     '--messages-unit': `${windowInfo.windowWidth / 402}px`,
   } as CSSProperties
+  // 时间标签以进入页面时的时刻为基准（「今天 / 昨天 / 周二」），同一次停留内不漂移。
+  const [now] = useState(() => Date.now())
   const mode = state.detail === null ? 'messages-mode-list' : 'messages-mode-detail'
   return <ConsumerPageLayout page='profileEdit' unit={1} className='messages-page messages-subpage' style={style}>
     <View className={`messages-design ${mode} messages-state-${state.status}`}>
@@ -89,25 +95,30 @@ export default function MessagesPage() {
             ? <Button id='messages-login' className='messages-action' onClick={goAuthorize}>去登录</Button>
             : state.status === 'error' ? <Button id='messages-retry' className='messages-action' onClick={() => void controller.load()}>重试</Button> : null}
         </View>}
-        {state.status === 'ready' && state.detail === null && <View className='messages-list'>
-          {state.items.map(item => <Button key={item.id} className='messages-item' onClick={() => void controller.open(item.id)}>
-            <View className='messages-item-side'>
-              <Image className='messages-item-avatar' src={avatarPlaceholder} mode='aspectFill' />
-              {item.readAt === null && <View className='messages-dot' aria-label='未读' />}
-            </View>
-            <View className='messages-item-main'>
-              <View className='messages-item-head'>
-                <Text className='messages-item-title'>{item.title}</Text>
-                <Text className='messages-item-meta'>{item.createdAt}</Text>
+        {state.status === 'ready' && state.detail === null && <View className='messages-section'>
+          <Text className='messages-section-title'>通知</Text>
+          <View className='messages-list'>
+            {state.items.map(item => <Button key={item.id} className='messages-item' onClick={() => void controller.open(item.id)}>
+              <View className='messages-item-side'>
+                <Image className='messages-item-avatar' src={platformAvatar} mode='aspectFill' />
+                {item.readAt === null && <View className='messages-dot' aria-label='未读' />}
               </View>
-              <Text className='messages-item-content'>{item.content}</Text>
-            </View>
-            <Image className='messages-item-chevron' src={chevronIcon} mode='aspectFit' />
-          </Button>)}
+              <View className='messages-item-main'>
+                <View className='messages-item-head'>
+                  <Text className='messages-item-title'>{item.title}</Text>
+                  <Text className='messages-item-meta'>{notificationTime(item.createdAt, now)}</Text>
+                </View>
+                <View className='messages-item-line'>
+                  <Text className='messages-item-content'>{item.content}</Text>
+                  {item.readAt === null && <Text className='messages-unread'>1</Text>}
+                </View>
+              </View>
+            </Button>)}
+          </View>
         </View>}
         {state.status === 'ready' && state.detail !== null && <View className='messages-card messages-card-detail'>
           <Text className='messages-title'>{state.detail.title}</Text>
-          <Text className='messages-meta'>{state.detail.createdAt} · {state.detail.readAt ? `已读于 ${state.detail.readAt}` : '未读'}</Text>
+          <Text className='messages-meta'>{notificationTime(state.detail.createdAt, now)} · {state.detail.readAt ? '已读' : '未读'}</Text>
           <Text className='messages-content'>{state.detail.content}</Text>
           <View className='messages-card-actions'>
             {jumpLabelFor(state.detail) && <Button id='messages-jump' className='messages-action' onClick={jump}>{jumpLabelFor(state.detail)}</Button>}
