@@ -28,6 +28,8 @@ ORDER 的 refund_order_id 或 REFUND 的 EXISTS 任一成立即 BLOCKED_BY_REFUN
 
 `OrderConfirmedEvent.v1` 使用标准 IntegrationEvent：eventVersion=1，aggregateType=ORDER，aggregateId=orderId，occurredAt=confirmedAt；payload 精确七项：orderId String、reservationId String、storeId String、confirmRound 整数0、confirmMode AUTO、confirmDeadline UTC毫秒OffsetDateTime、confirmedAt UTC毫秒OffsetDateTime。金额/客户信息/渠道报文不输出。消费者后续按 eventId 幂等；本轮没有新增通知消费者。
 
+> **增补（2026-12-02，[CCR-NTF-ORDER-CONFIRMED-001](../../planning/ccr/CCR-NTF-ORDER-CONFIRMED-001.md)）**：payload 由七项增为八项，追加 `userId` String（下单顾客账号的十进制串）——仅此一项客户标识，作为通知消费者的接收人；金额、其它客户信息与渠道报文仍不输出。自动确认与商家确认两个生产者同步追加，eventVersion 仍为 1。消费者＝通知域 `OrderConfirmedCustomerConsumer`，详见 [Event08](../05-events/08-Integration-Event-Catalog-v0.6.md)。增补前写入的七字段事件不补发通知。
+
 ## 4. B 执行及恢复
 
 任务格式沿用43号。Worker 仅注册 ORDER_AUTO_CONFIRM；校验已领取 lease 与 TASK Owner 提供的原始提交快照，包括任务ID/键/归属/业务ID/类型/expectedVersion NULL/重试策略和上限8/严格三字段 payload/原截止。参数损坏不推进订单，持久 TASK_BINDING_CONFLICT 并重试。

@@ -72,11 +72,13 @@ public final class OrderVerificationCredentialFactsApiImpl implements OrderVerif
   }else if("AUTO".equals(r.confirmMode)){
    var proofs=orders.proofs(r.id,"TASK:"+OrderAutoConfirmTaskSpec.key(str(r.id),r.rescheduleCount));if(proofs.size()!=1)throw bad();
    try{var p=new ObjectMapper().readTree(proofs.getFirst());
-    if(!p.isObject()||p.size()!=8||!p.path("confirmRound").isIntegralNumber()||p.path("confirmRound").asInt(-1)!=r.rescheduleCount
+    if(!p.isObject()||(p.size()!=8&&p.size()!=9)||!p.path("confirmRound").isIntegralNumber()||p.path("confirmRound").asInt(-1)!=r.rescheduleCount
      ||!str(r.id).equals(p.path("orderId").asText())||!str(r.reservationId).equals(p.path("reservationId").asText())
      ||!str(r.storeId).equals(p.path("storeId").asText())||!"AUTO".equals(p.path("confirmMode").asText())
      ||!r.confirmedAt.atOffset(ZoneOffset.UTC).isEqual(OffsetDateTime.parse(p.path("confirmedAt").asText()))
      ||!r.confirmDeadline.atOffset(ZoneOffset.UTC).isEqual(OffsetDateTime.parse(p.path("confirmDeadline").asText())))throw bad();IDS.fromApi(p.path("eventId").asText());
+    if(p.size()==9&&(!p.path("userId").isTextual()||!str(r.userId).equals(p.path("userId").asText())))throw bad();
+    if(p.size()==8&&p.has("userId"))throw bad();
    }catch(RuntimeException e){throw bad();}catch(Exception e){throw bad();}
   }else throw bad();
  }

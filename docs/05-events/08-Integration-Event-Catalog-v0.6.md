@@ -37,7 +37,7 @@ UNIQUE(event_id, consumer_name)
 | PaymentFailedEvent.v1 | PAYMENT | payment | order/notification |
 | OrderPaidEvent.v1 | ORDER | order | schedule/coupon/notification |
 | OrderPaymentExpiredEvent.v1 | ORDER | order | schedule/coupon/notification |
-| OrderConfirmedEvent.v1 | ORDER | order | notification（2026-09-29首轮内部生产者见44号契约；通知消费后续交付） |
+| OrderConfirmedEvent.v1 | ORDER | order | notification（2026-09-29首轮内部生产者见44号契约；**2026-12-02 通知消费者已交付**：`notification.order-confirmed-customer.v1`，见下方增补与 CCR-NTF-ORDER-CONFIRMED-001） |
 | OrderRescheduledEvent.v1 | ORDER | order | notification (future; Contract 46) |
 | OrderRejectedEvent.v1 | ORDER | order | refund/notification |
 | OrderVerifiedEvent.v1 | ORDER | verification/order | aftersale/review/notification |
@@ -50,7 +50,7 @@ UNIQUE(event_id, consumer_name)
 | MerchantDisabledEvent.v1 | MERCHANT | merchant/admin | order/service/schedule/notification |
 | ReviewCreatedEvent.v1 | REVIEW | review | merchant/notification |
 
-### 首轮 OrderConfirmedEvent.v1（2026-09-29 已批准）
+### 首轮 OrderConfirmedEvent.v1（2026-09-29 已批准；2026-12-02 增补 userId）
 
 正式实施边界见[44号契约](../04-api/44-Auto-Confirm-Execution-Recovery-Contract-v0.1.md)。标准 envelope：eventVersion=1、aggregateType=ORDER、aggregateId=orderId、occurredAt=confirmedAt；payload：
 
@@ -62,11 +62,14 @@ public record OrderConfirmedPayload(
     int confirmRound,                 // 本轮仅0
     String confirmMode,               // AUTO；45号批准的主账号确认使用MERCHANT
     OffsetDateTime confirmDeadline,   // 原渠道paidAt+30min，UTC毫秒
-    OffsetDateTime confirmedAt        // DB UTC毫秒
+    OffsetDateTime confirmedAt,       // DB UTC毫秒
+    String userId                     // 2026-12-02 增补：下单顾客账号（十进制串），通知消费者的接收人
 ) {}
 ```
 
-ORDER 状态、唯一成功证明和 Outbox 同事务提交。重放不产生第二个事件；通知等消费方仍按(eventId,consumerName)幂等，本切片未增加消费者。默认不启用生产者/Worker/修复扫描，不将此事件等同于用户消息已送达。
+ORDER 状态、唯一成功证明和 Outbox 同事务提交。重放不产生第二个事件；通知等消费方仍按(eventId,consumerName)幂等。
+
+**增补（2026-12-02，[CCR-NTF-ORDER-CONFIRMED-001](../../planning/ccr/CCR-NTF-ORDER-CONFIRMED-001.md)，产品负责人裁决「订单确认后应给顾客发通知」）**：payload 追加 `userId`（下单顾客），两个生产者（商家确认 `MerchantOrderService`、自动确认 `OrderAutoConfirmService`）同步写入；事件版本仍为 1（无既有消费者，沿用 2026-09-29 对 confirmRound 的原地增补先例）。消费者＝通知域 `OrderConfirmedCustomerConsumer`（`notification.order-confirmed-customer.v1`）：向顾客 USER 收件箱写入站内通知「订单已确认」（message_type=`ORDER_CONFIRMED`，biz_type=`ORDER`，biz_id=orderId，`mandatory_inbox=1`），文案按 confirmMode 区分「商家已确认」/「系统自动确认」。增补前写入的七字段事件不补发通知、只标记已消费。消费者自包含，不读 ORDER 表（ARCH-002）。
 
 ### 首轮 OrderRejectedEvent.v1（45号契约）
 

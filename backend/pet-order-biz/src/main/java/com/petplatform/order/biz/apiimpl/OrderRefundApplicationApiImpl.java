@@ -287,11 +287,13 @@ public final class OrderRefundApplicationApiImpl implements OrderRefundApplicati
         }else if("AUTO".equals(r.confirmMode)){
             var records=orders.proofs(r.id,"TASK:"+OrderAutoConfirmTaskSpec.key(str(r.id),r.rescheduleCount));if(records.size()!=1)throw bad();
             try{var p=new ObjectMapper().readTree(records.getFirst());
-                if(!p.isObject()||p.size()!=8||!p.path("confirmRound").isIntegralNumber()||p.path("confirmRound").asInt(-1)!=r.rescheduleCount
+                if(!p.isObject()||(p.size()!=8&&p.size()!=9)||!p.path("confirmRound").isIntegralNumber()||p.path("confirmRound").asInt(-1)!=r.rescheduleCount
                         ||!str(r.id).equals(p.path("orderId").asText())||!str(r.reservationId).equals(p.path("reservationId").asText())
                         ||!str(r.storeId).equals(p.path("storeId").asText())||!"AUTO".equals(p.path("confirmMode").asText())
                         ||!offset(r.confirmedAt).isEqual(OffsetDateTime.parse(p.path("confirmedAt").asText()))
                         ||!offset(r.confirmDeadline).isEqual(OffsetDateTime.parse(p.path("confirmDeadline").asText())))throw bad();IDS.fromApi(p.path("eventId").asText());
+                if(p.size()==9&&(!p.path("userId").isTextual()||!str(r.userId).equals(p.path("userId").asText())))throw bad();
+                if(p.size()==8&&p.has("userId"))throw bad();
             }catch(Exception invalid){throw bad();}
         }else throw bad();
     }
