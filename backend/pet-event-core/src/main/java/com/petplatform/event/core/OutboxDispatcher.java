@@ -2,6 +2,7 @@ package com.petplatform.event.core;
 
 import com.petplatform.event.api.DispatchedEvent;
 import com.petplatform.event.api.IntegrationEventConsumer;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -24,6 +25,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class OutboxDispatcher implements AutoCloseable {
     public enum Outcome { EMPTY, COMPLETED, FAILED, LEASE_LOST, NO_CONSUMERS, ABANDONED }
+    /** How long an event without a registered consumer waits before this node re-checks it. */
+    private static final Duration NO_CONSUMER_DEFER = Duration.ofSeconds(60);
     private static final System.Logger LOG = System.getLogger(OutboxDispatcher.class.getName());
     private final JdbcOutboxRepository repository;
     private final String owner;
@@ -124,10 +127,19 @@ public final class OutboxDispatcher implements AutoCloseable {
         try {
             List<IntegrationEventConsumer> necessary = registry.get(execution.lease.eventType());
             if (necessary == null) {
-                // Deployment gap on this node, not a business failure: release durably.
+                // Deployment gap on this node, not a business failure. Defer durably: a plain
+                // release re-claimed this same oldest row in a tight loop and every later event
+                // starved behind it (2026-12-02: an OrderConfirmedEvent with no production consumer
+                // blocked PaymentSucceeded events, so paid orders never advanced).
                 synchronized (lifecycle) {
                     if (!execution.valid.get()) return Outcome.LEASE_LOST;
-                    return repository.release(execution.lease) ? Outcome.NO_CONSUMERS : Outcome.LEASE_LOST;
+                    boolean deferred = repository.deferWithoutConsumers(execution.lease, NO_CONSUMER_DEFER);
+                    if (deferred) {
+                        LOG.log(System.Logger.Level.WARNING,
+                                "Outbox event has no consumer on this node; deferred type={0} eventId={1}",
+                                execution.lease.eventType(), execution.lease.eventId());
+                    }
+                    return deferred ? Outcome.NO_CONSUMERS : Outcome.LEASE_LOST;
                 }
             }
             var succeeded = repository.succeededConsumers(execution.lease.eventId());

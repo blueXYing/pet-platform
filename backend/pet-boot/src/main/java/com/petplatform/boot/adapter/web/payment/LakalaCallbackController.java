@@ -159,22 +159,25 @@ public final class LakalaCallbackController {
             action.run();
             return ResponseEntity.ok(ACK);
         } catch (ApiException known) {
+            // The reason travels in the exception message; without it a failing callback (or a
+            // retry storm) leaves only a bare code in the log (2026-12-02: a paid order stayed
+            // PENDING_PAYMENT and nothing said why).
             if (CommonApiCodes.INVALID_ARGUMENT.equals(known.code())) {
-                LOG.warn("Lakala callback rejected kind={} code={}", kind, known.code());
+                LOG.warn("Lakala callback rejected kind={} code={} reason={}", kind, known.code(), known.getMessage());
                 return ResponseEntity.badRequest().body("{\"code\":\"FAIL\",\"message\":\"验签或报文校验失败\"}");
             }
             if (CommonApiCodes.NOT_FOUND.equals(known.code())) {
-                LOG.warn("Lakala callback target not found kind={}", kind);
+                LOG.warn("Lakala callback target not found kind={} reason={}", kind, known.getMessage());
                 return ResponseEntity.status(404).body("{\"code\":\"FAIL\",\"message\":\"业务单据不存在\"}");
             }
             if (CommonApiCodes.CONFLICT.equals(known.code())) {
-                LOG.warn("Lakala callback conflict kind={}", kind);
+                LOG.warn("Lakala callback conflict kind={} reason={}", kind, known.getMessage());
                 return ResponseEntity.status(409).body("{\"code\":\"FAIL\",\"message\":\"状态或金额校验冲突\"}");
             }
-            LOG.warn("Lakala callback unavailable kind={} code={}", kind, known.code());
+            LOG.warn("Lakala callback unavailable kind={} code={} reason={}", kind, known.code(), known.getMessage());
             return ResponseEntity.status(503).body("{\"code\":\"FAIL\",\"message\":\"服务暂不可用\"}");
         } catch (RuntimeException failure) {
-            LOG.error("Lakala callback failed kind={} type={}", kind, failure.getClass().getSimpleName());
+            LOG.error("Lakala callback failed kind={} type={}", kind, failure.getClass().getSimpleName(), failure);
             return ResponseEntity.status(503).body("{\"code\":\"FAIL\",\"message\":\"处理失败请稍后重试\"}");
         }
     }

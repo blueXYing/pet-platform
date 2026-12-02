@@ -127,6 +127,17 @@ public final class AsyncTaskWorker implements AutoCloseable {
                 }
                 result = prepared.get();
             } catch (RuntimeException error) {
+                // The task row only keeps the result code (HANDLER_EXCEPTION) with no detail, so a
+                // handler that throws on every attempt used to die silently after max retries
+                // (2026-12-02: unpaid ORDER expiry tasks went DEAD this way).
+                LOG.log(
+                    System.Logger.Level.WARNING,
+                    "Async task handler threw; retry scheduled type={0} key={1} attempt={2}: {3}",
+                    execution.lease.taskType(),
+                    execution.lease.taskKey(),
+                    execution.lease.retryCount(),
+                    error.toString());
+                LOG.log(System.Logger.Level.INFO, "Async task handler failure", error);
                 result = new TaskExecutionResult.Retry("HANDLER_EXCEPTION", fallbackDelay);
             }
             synchronized (lifecycle) {
