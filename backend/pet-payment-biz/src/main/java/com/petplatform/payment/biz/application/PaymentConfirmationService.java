@@ -36,6 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Network I/O happens outside any database transaction.
  */
 public final class PaymentConfirmationService implements PaymentConfirmationApi {
+    private static final System.Logger LOG = System.getLogger(PaymentConfirmationService.class.getName());
     private static final DecimalPublicIdCodec IDS = new DecimalPublicIdCodec();
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final char[] NONCE_ALPHABET =
@@ -112,17 +113,24 @@ public final class PaymentConfirmationService implements PaymentConfirmationApi 
         // The front-end callback returns right after the cashier closes, and the channel may still be
         // recording that success. One bounded second attempt keeps the answer inside this round trip
         // instead of sending the buyer back to a manual re-check; it is still at most two queries.
-        PaymentFoundationStore.Row current = attempt(payment, dispatch);
+        long started = System.nanoTime();
+        int[] attempts = {0};
+        PaymentFoundationStore.Row current = attempt(payment, dispatch, attempts);
         if (local(current) == Outcome.PENDING) {
             pause();
-            current = attempt(payment, dispatch);
+            current = attempt(payment, dispatch, attempts);
         }
-        return settled(current);
+        ConfirmedResult result = settled(current);
+        LOG.log(System.Logger.Level.INFO,
+                "Payment confirmation finished paymentId={0} outcome={1} channelAttempts={2} elapsedMs={3}",
+                payment.id(), result.outcome(), attempts[0], (System.nanoTime() - started) / 1_000_000);
+        return result;
     }
 
     /** One verified channel query for the ORIGINAL payment number, then the row as the receipts left it. */
     private PaymentFoundationStore.Row attempt(PaymentFoundationStore.Row payment,
-            PaymentFoundationStore.Dispatch dispatch) {
+            PaymentFoundationStore.Dispatch dispatch, int[] attempts) {
+        attempts[0]++;
         try {
             var input = new LakalaProtocol.QueryInput(settings.outOrgCode(), channelNow(), payment.merchantNo(),
                     payment.termNo(), Long.toString(payment.no()), dispatch.tradeRequestDate());
@@ -131,7 +139,11 @@ public final class PaymentConfirmationService implements PaymentConfirmationApi 
             PaymentChannel.VerifiedQuery verified = channel.lookup(input, expected, nonce());
             notifications.receiveQuery(Long.toString(payment.id()), verified);
         } catch (RuntimeException uncertain) {
-            // Indeterminate (network, signature, protocol): never a failure and never a success here.
+            // Indeterminate (network, signature, protocol): never a failure and never a success here —
+            // and never silent: this line is the only trace of why a buyer's confirm stayed pending.
+            LOG.log(System.Logger.Level.WARNING,
+                    "Payment confirmation attempt left the payment unconfirmed paymentId={0} attempt={1}: {2}",
+                    payment.id(), attempts[0], String.valueOf(uncertain.getMessage()));
         }
         // Re-read after the query: the receipt writer (or a racing signed notification) owns the truth.
         PaymentFoundationStore.Row current =
