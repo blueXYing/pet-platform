@@ -41,6 +41,10 @@ class MerchantOrderAcceptanceTest {
             byte[] note=f.f.db.jdbc.queryForObject("SELECT internal_note FROM order_merchant_decision",byte[].class);
             assertFalse(new String(note,StandardCharsets.UTF_8).contains("private note"));
             assertFalse(f.f.text("SELECT payload FROM integration_event_outbox WHERE event_type='OrderConfirmedEvent.v1'").contains("private note"));
+            // Event08 amendment (2026-12-02): the buyer rides the event for the notification consumer.
+            assertEquals("MERCHANT",JSON.readTree(f.f.text("SELECT payload FROM integration_event_outbox WHERE event_type='OrderConfirmedEvent.v1'")).path("confirmMode").textValue());
+            assertEquals(f.f.text("SELECT CAST(user_id AS CHAR) FROM pet_order WHERE id="+o),
+                    JSON.readTree(f.f.text("SELECT payload FROM integration_event_outbox WHERE event_type='OrderConfirmedEvent.v1'")).path("userId").textValue());
             code("ORDER_STATE_NOT_ALLOWED",()->f.service.decide(f.command(o,"REJECT")));
         }
     }

@@ -16,7 +16,7 @@ UUID X-Request-Id沿23号。ORDER独立占号事务提交后，业务短事务�
 
 成功回执orderId/decisionId/confirmRound/action/orderStageAtCommit/decidedAt/refundOrderId，ID为String，confirm退款ID为null。内部备注不进入C端或事件，拒单原因经授权读侧查询。主账号来自真实会话，执行/回放再验会话与当前owner关系；OFFLINE已有履约允许，FROZEN未决写入保持未接通。
 
-confirm产生MERCHANT确认和既有七字段OrderConfirmedEvent.v1。reject同事务取消订单、记录不可变决定、创建全额退款及执行绑定/任务、设置ORDER退款指针、写日志/Outbox和回执。cancel_reason=MERCHANT_REJECT_ORDER，预约暂保持CONFIRMED。退款显示优先于关闭状态；退款SUCCESS验证后，ORDER进度及SCH RELEASED投影原子提交。
+confirm产生MERCHANT确认和既有七字段OrderConfirmedEvent.v1（2026-12-02 起为八字段：追加下单顾客 `userId` 作为通知接收人，见[CCR-NTF-ORDER-CONFIRMED-001](../../planning/ccr/CCR-NTF-ORDER-CONFIRMED-001.md)）。reject同事务取消订单、记录不可变决定、创建全额退款及执行绑定/任务、设置ORDER退款指针、写日志/Outbox和回执。cancel_reason=MERCHANT_REJECT_ORDER，预约暂保持CONFIRMED。退款显示优先于关闭状态；退款SUCCESS验证后，ORDER进度及SCH RELEASED投影原子提交。
 
 MERCHANT_REJECT_ORDER独立来源证明由ORDER公共事实API提供；不能用迟到事件伪造。RefundExecutionFact追加sourceType/sourceEventId，旧构造器仍代表原LATE来源；迟到旧事件载荷保持兼容。退款Created/Success已有source/refundSource字段区分来源，普通来源通过不可变execution读取sourceEventId，不在旧事件中新增破坏严格解码的字段。所有消费者先验证载荷及来源，再验证本Owner所需权威事实；已知其他来源安全不消费，未知来源失败。
 

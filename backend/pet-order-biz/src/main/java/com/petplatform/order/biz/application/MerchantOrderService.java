@@ -101,7 +101,10 @@ public final class MerchantOrderService implements MerchantOrderCommandApi {
                 Map<String,Object> payload=values("orderId",c.orderId(),"reservationId",IDS.toApi(r.reservationId),"storeId",store,"confirmRound",c.expectedConfirmRound());
                 String eventType;
                 if(refund==null){eventType="OrderConfirmedEvent.v1";payload.put("confirmMode","MERCHANT");
-                    payload.put("confirmDeadline",r.confirmDeadline.atOffset(ZoneOffset.UTC).toString());payload.put("confirmedAt",now.toString());}
+                    payload.put("confirmDeadline",r.confirmDeadline.atOffset(ZoneOffset.UTC).toString());payload.put("confirmedAt",now.toString());
+                    // Event08 amendment (2026-12-02, CCR-NTF-ORDER-CONFIRMED-001): the buyer rides the
+                    // event so the notification consumer stays self-contained (no ORDER table read).
+                    payload.put("userId",IDS.toApi(r.userId));}
                 else{eventType="OrderRejectedEvent.v1";payload.put("decisionId",IDS.toApi(decision));payload.put("refundOrderId",IDS.toApi(refund));
                     payload.put("rejectedAt",now.toString());payload.put("reasonCode",c.reasonCode());}
                 outbox.publish(new IntegrationEvent<>(IDS.toApi(event),eventType,1,now,"ORDER",c.orderId(),c.context().traceId(),payload));

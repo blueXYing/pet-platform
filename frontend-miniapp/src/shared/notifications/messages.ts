@@ -100,6 +100,13 @@ export function routeForNotification(item: InboxNotification): string | null {
   if (item.messageType === 'SERVICE_REVIEWED' && item.bizType === 'SERVICE' && item.bizId !== null) {
     return '/merchant/pages/services/index'
   }
+  // CCR-NTF-ORDER-CONFIRMED-001 (2026-12-02): the customer's "order confirmed" notice jumps to
+  // the order detail, which re-runs its own owner-scoped query. bizId is the orderId; only a
+  // canonical decimal id is ever placed in the URL.
+  if (item.messageType === 'ORDER_CONFIRMED' && item.bizType === 'ORDER' && item.bizId !== null
+    && /^[1-9][0-9]{0,18}$/.test(item.bizId)) {
+    return `/consumer/pages/orders/detail?orderId=${item.bizId}`
+  }
   return null
 }
 
@@ -107,6 +114,9 @@ export function routeForNotification(item: InboxNotification): string | null {
 export function jumpLabelFor(item: InboxNotification): string | null {
   if (item.messageType === 'SERVICE_REVIEWED' && item.bizType === 'SERVICE' && item.bizId !== null) {
     return '查看服务'
+  }
+  if (item.messageType === 'ORDER_CONFIRMED' && item.bizType === 'ORDER' && item.bizId !== null) {
+    return '查看订单'
   }
   if (routeForNotification(item) !== null) return '查看入驻申请'
   return null

@@ -462,11 +462,10 @@ public final class E2eCoreLoopServer {
                     () -> bytes -> new PrivateAssetScanner.ScanResult(
                         true, "E2E_ONLY_SCANNER", "CLEAN"));
                 // Integration-surface events with no in-process subscriber in the current V1
-                // composition: without a registered consumer the dispatcher takes the
-                // no-consumer release lane and re-claims the same oldest event forever (a
-                // livelock that starves every later event — registered as a finding). This
-                // fixture-only sink lets the dispatcher mark those events PUBLISHED so the
-                // walkthrough chains keep flowing; it asserts nothing and writes nothing.
+                // composition. The dispatcher used to re-claim such an event forever (a livelock
+                // that starved every later event — fixed 2026-12-02 by deferring consumer-less
+                // events); the sink is kept so the walkthrough still marks them PUBLISHED right
+                // away instead of waiting on the deferral. It asserts nothing and writes nothing.
                 beans.registerBean("e2eIntegrationEventSink",
                     com.petplatform.event.api.IntegrationEventConsumer.class,
                     () -> new com.petplatform.event.api.IntegrationEventConsumer() {
@@ -474,8 +473,10 @@ public final class E2eCoreLoopServer {
                       @Override public Set<String> eventTypes() {
                         // Integration-surface events with no in-process subscriber in the
                         // current V1 composition (PaymentSucceeded / RefundSucceeded /
-                        // LatePaymentSucceededAfterTimeout keep their real consumers).
-                        return Set.of("OrderPaidEvent.v1", "OrderConfirmedEvent.v1",
+                        // LatePaymentSucceededAfterTimeout keep their real consumers;
+                        // OrderConfirmedEvent.v1 gained its customer-notification consumer
+                        // on 2026-12-02).
+                        return Set.of("OrderPaidEvent.v1",
                             "OrderRejectedEvent.v1", "OrderRescheduledEvent.v1",
                             "OrderVerifiedEvent.v2", "RefundApplicationCreatedEvent.v1",
                             "RefundApplicationDecidedEvent.v1", "RefundOrderCreatedEvent.v1",

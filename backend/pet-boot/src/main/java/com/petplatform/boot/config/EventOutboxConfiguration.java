@@ -12,6 +12,7 @@ import com.petplatform.notification.biz.event.MerchantApplicationReviewedConsume
 import com.petplatform.notification.biz.event.MerchantStaffGrantConsumer;
 import com.petplatform.notification.biz.event.MerchantStaffInvitationConsumer;
 import com.petplatform.notification.biz.event.MerchantStaffMemberConsumer;
+import com.petplatform.notification.biz.event.OrderConfirmedCustomerConsumer;
 import com.petplatform.notification.biz.event.ServiceReviewedConsumer;
 import java.time.Duration;
 import java.util.List;
@@ -64,6 +65,22 @@ public class EventOutboxConfiguration {
       ObjectProvider<com.petplatform.notification.biz.delivery.WechatDeliveryTaskProducer>
               wechatDelivery) {
         return new ServiceReviewedConsumer(dataSource, ids, guard::tryClaim, wechatDelivery.getIfAvailable());
+    }
+
+    /**
+     * CCR-NTF-ORDER-CONFIRMED-001: the customer is told once the order is confirmed. Registered
+     * unconditionally with the outbox — SSOT 16.4 keeps order notifications mandatory in-app
+     * (the external WeChat channel stays behind its own switch through the nullable producer).
+     */
+    @Bean
+    OrderConfirmedCustomerConsumer orderConfirmedCustomerConsumer(
+        DataSource dataSource,
+        SnowflakeIdGenerator ids,
+        JdbcOutboxConsumeGuard guard,
+        ObjectProvider<com.petplatform.notification.biz.delivery.WechatDeliveryTaskProducer>
+            wechatDelivery) {
+      return new OrderConfirmedCustomerConsumer(
+          dataSource, ids, guard::tryClaim, wechatDelivery.getIfAvailable());
     }
 
     @Bean

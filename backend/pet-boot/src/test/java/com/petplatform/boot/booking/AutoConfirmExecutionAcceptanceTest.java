@@ -48,6 +48,8 @@ class AutoConfirmExecutionAcceptanceTest {
             assertTrue(node.path("orderId").isTextual()); assertEquals(order,node.path("orderId").textValue());
             assertEquals("AUTO",node.path("confirmMode").textValue());
             assertEquals(command.expectedConfirmDeadline(),OffsetDateTime.parse(node.path("confirmDeadline").textValue()));
+            // Event08 amendment (2026-12-02): the buyer rides the event for the notification consumer.
+            assertEquals(f.text("SELECT CAST(user_id AS CHAR) FROM pet_order"),node.path("userId").textValue());
             assertEquals(OrderAutoConfirmApi.Result.ALREADY_CONFIRMED,service.autoConfirm(command));
             assertConfirmed(f);
         }

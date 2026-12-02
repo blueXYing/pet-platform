@@ -81,6 +81,24 @@ test('service review notification jumps to the merchant services page with its o
   assert.equal(jumpLabelFor(item({ messageType: 'SOMETHING_ELSE', bizType: null, bizId: null })), null)
 })
 
+test('order confirmed notification jumps to the customer order detail with its own label', () => {
+  // CCR-NTF-ORDER-CONFIRMED-001: bizId is the orderId; the detail page re-runs its own
+  // owner-scoped query, so the jump is navigation only.
+  const confirmed = item({
+    messageType: 'ORDER_CONFIRMED', bizType: 'ORDER', bizId: '121052528551923712',
+    title: '订单已确认', content: '商家已确认您的订单，将按预约时间为您服务。',
+  })
+  assert.equal(routeForNotification(confirmed), '/consumer/pages/orders/detail?orderId=121052528551923712')
+  assert.equal(jumpLabelFor(confirmed), '查看订单')
+  // Wrong resource type, missing id, or a non-canonical id never routes anywhere.
+  assert.equal(routeForNotification(item({ messageType: 'ORDER_CONFIRMED', bizType: 'SERVICE', bizId: '1' })), null)
+  assert.equal(routeForNotification(item({ messageType: 'ORDER_CONFIRMED', bizType: 'ORDER', bizId: null })), null)
+  assert.equal(routeForNotification(confirmed)!.includes('https://'), false)
+  // Another message type on the same resource does not inherit the jump.
+  assert.equal(routeForNotification(item({ messageType: 'ORDER_PAID', bizType: 'ORDER', bizId: '1' })), null)
+  assert.equal(jumpLabelFor(item({ messageType: 'ORDER_PAID', bizType: 'ORDER', bizId: '1' })), null)
+})
+
 test('disposed controller ignores late results', async () => {
   let resolve!: (value: { items: InboxNotification[]; total: number }) => void
   const late = new Promise<{ items: InboxNotification[]; total: number }>(ok => { resolve = ok })

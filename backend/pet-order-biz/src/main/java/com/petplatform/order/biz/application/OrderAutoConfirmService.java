@@ -112,13 +112,21 @@ public final class OrderAutoConfirmService implements OrderAutoConfirmApi, Order
             if (proofs.size() != 1) throw unavailable("CONFIRMATION_PROOF_INVALID");
             try {
                 var proof = JSON.readTree(proofs.getFirst());
-                if (proof == null || !proof.isObject() || proof.size() != 8
+                // Event08 amendment (2026-12-02): the proof mirrors the event payload, which now
+                // carries the buyer (userId) — nine fields. Proofs written before the amendment
+                // have eight fields and stay acceptable on replay.
+                if (proof == null || !proof.isObject() || (proof.size() != 8 && proof.size() != 9)
                         || !proof.path("confirmRound").isIntegralNumber()
                         || !proof.path("confirmRound").canConvertToInt())
                     throw unavailable("CONFIRMATION_PROOF_INVALID");
                 for (String field : List.of("orderId","reservationId","storeId","eventId",
                         "confirmMode","confirmDeadline","confirmedAt"))
                     if (!proof.path(field).isTextual()) throw unavailable("CONFIRMATION_PROOF_INVALID");
+                boolean legacyProof = proof.size() == 8 && !proof.has("userId");
+                if (!legacyProof
+                        && (!proof.path("userId").isTextual()
+                                || !IDS.toApi(row.userId).equals(proof.path("userId").asText())))
+                    throw unavailable("CONFIRMATION_PROOF_INVALID");
                 if (!command.expectedConfirmDeadline().isEqual(OffsetDateTime.parse(proof.path("confirmDeadline").asText())))
                     throw conflict("CONFIRM_DEADLINE_CONFLICT");
                 if (!command.orderId().equals(proof.path("orderId").asText())
@@ -214,6 +222,9 @@ public final class OrderAutoConfirmService implements OrderAutoConfirmApi, Order
         payload.put("storeId", IDS.toApi(row.storeId)); payload.put("confirmRound", row.rescheduleCount);
         payload.put("confirmMode", "AUTO"); payload.put("confirmDeadline", deadline(row).toString());
         payload.put("confirmedAt", now.toString());
+        // Event08 amendment (2026-12-02, CCR-NTF-ORDER-CONFIRMED-001): the buyer rides the event so
+        // the notification consumer stays self-contained (no ORDER table read).
+        payload.put("userId", IDS.toApi(row.userId));
         outbox.publish(new IntegrationEvent<>(eventId, "OrderConfirmedEvent.v1", 1, now, "ORDER",
                 command.orderId(), command.context().traceId(), payload));
         var proof = new LinkedHashMap<>(payload); proof.put("eventId", eventId);
