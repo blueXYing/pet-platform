@@ -12,7 +12,7 @@ import { ConsumerPageLayout } from '../../components/page-layout'
 // verifyAbsenceNotice）；页面只消费现成展示值与非事实字段（订单号/金额/预约时间窗）。
 import {
   appointmentWindow, canShowVerifyBlock, orderFactRows, orderReadMessage, orderStatusBadge,
-  verifyAbsenceNotice, PreviewOrderReadRepository, type OrderDetailView,
+  paymentResultNotice, paymentResultSettled, verifyAbsenceNotice, PreviewOrderReadRepository, type OrderDetailView,
 } from '../../orders/model'
 import { canApplyRefundEntry } from '../../orders/refund'
 import { canRescheduleEntry } from '../../orders/reschedule'
@@ -21,8 +21,10 @@ import { canReviewEntry } from '../../orders/review'
 import { RealOrderReadRepository, isOrderReadUnauthorized } from '../../orders/repository'
 // 支付发起入口（booking 切片）：仅凭服务端 OrderActions.canPay（§3.7 #123）挂载，不推导业务真相。
 import { canInitiatePayment } from '../../booking/model'
-// 「去支付」直接拉起微信支付（43 号裁决 2026-11-27）：支付窗口结束后重读本页，支付终态以服务端为准。
+// 「去支付」直接拉起微信支付（43 号裁决 2026-11-27）：支付窗口结束后本页向服务端做一次
+// 支付结果确认（10号 §3.6.1，微信官方路线：前端回调后调商户查单接口，服务端向渠道查单）。
 import { usePayLaunch } from '../../booking/use-pay-launch'
+import { PAY_CONFIRMING_HINT, PAY_CONFIRM_FAILED_HINT, PAY_UNCONFIRMED_HINT, paymentConfirmationSettled } from '../../orders/payment-confirm'
 import {
   OrderVerifyController, PreviewOrderVerifyRepository, actionFor,
   formatInstant, isOrderId, isOrderVerifyScenario, statusHints, statusLabels,
@@ -49,62 +51,115 @@ export default function OrderDetailPage() {
   const preview = route.params.preview === '1'
   const scenario: OrderVerifyScenario = isOrderVerifyScenario(route.params.scenario) ? route.params.scenario : 'active'
   const orderId = route.params.orderId || ''
+  // 支付窗口关闭后从别的页面跳进来（预约弹层 / 兜底支付页）：进入即回查支付结果。
+  const confirmOnMount = !preview && route.params.paySubmitted === '1'
   const { revision } = useWorkspace(preview ? 'preview' : 'real')
-  return <DetailScreen key={revision} preview={preview} scenario={scenario} orderId={orderId} />
+  return <DetailScreen key={revision} preview={preview} scenario={scenario} orderId={orderId} confirmOnMount={confirmOnMount} />
 }
 
-function DetailScreen({ preview, scenario, orderId }: { preview: boolean; scenario: OrderVerifyScenario; orderId: string }) {
+function DetailScreen({ preview, scenario, orderId, confirmOnMount }: {
+  preview: boolean; scenario: OrderVerifyScenario; orderId: string; confirmOnMount: boolean
+}) {
   const { scope } = useWorkspace(preview ? 'preview' : 'real')
+  // preview 在页面生命周期内不变：真实模式才有支付结果确认（预览仓库没有真实支付）。
+  const [realRepository] = useState(() => preview ? null : new RealOrderReadRepository(consumerApi))
   const [repository] = useState(() => preview ? new PreviewOrderReadRepository('normal') : new RealOrderReadRepository(consumerApi))
   const [phase, setPhase] = useState<Phase>(isOrderId(orderId) ? 'loading' : 'invalid')
   const [detail, setDetail] = useState<OrderDetailView | null>(null)
   const [notice, setNotice] = useState('')
-  // 43 号裁决：「去支付」单击即建支付单并拉起微信支付；支付窗口结束后留在本页重读订单（终态以服务端为准）。
+  // 43 号裁决：「去支付」单击即建支付单并拉起微信支付；支付窗口结束后留在本页。
   const { launching: payLaunching, launch: launchPay } = usePayLaunch(preview)
+  // 支付结果确认（2026-12-02 产品负责人裁决：付完点「返回商家」要立刻响应，不要前端循环读）：
+  // 微信官方路线——支付窗口结束后调一次商户查单接口，服务端向渠道查单并当场把结果应用到订单。
+  const [payConfirm, setPayConfirm] = useState<'idle' | 'confirming' | 'unconfirmed' | 'failed'>('idle')
+  const confirmRun = useRef(0)
   const mounted = useRef(true)
   const sequence = useRef(0)
   const [platformInfo] = useState(() => Taro.getWindowInfo())
   const unit = platformInfo.windowWidth / 402
   const style = { '--ord-status-top': `${platformInfo.statusBarHeight || 0}px`, '--ord-unit': `${unit}px` } as CSSProperties
 
-  async function load(target = orderId) {
-    if (!isOrderId(target)) { setPhase('invalid'); return }
+  /** 读一次订单。silent=true 供静默重读用：不切 loading 态、不清提示，页面不闪；返回读到的订单。 */
+  async function load(target = orderId, options: { silent?: boolean } = {}): Promise<OrderDetailView | null> {
+    if (!isOrderId(target)) { if (!options.silent) setPhase('invalid'); return null }
     const currentRevision = scope.revision
     const current = ++sequence.current
-    setNotice('')
+    if (!options.silent) setNotice('')
     if (preview) {
-      setPhase('loading')
+      if (!options.silent) setPhase('loading')
       try {
         const result = await scope.run(undefined, () => repository.detail(target))
-        if (!mounted.current || current !== sequence.current || currentRevision !== scope.revision) return
-        setDetail(result); setPhase('ready')
+        if (!mounted.current || current !== sequence.current || currentRevision !== scope.revision) return null
+        setDetail(result); if (!options.silent) setPhase('ready')
+        return result
       } catch (error) {
-        if (mounted.current && current === sequence.current && currentRevision === scope.revision) { setNotice(orderReadMessage(error)); setPhase('load-error') }
+        if (!options.silent && mounted.current && current === sequence.current && currentRevision === scope.revision) { setNotice(orderReadMessage(error)); setPhase('load-error') }
+        return null
       }
-      return
     }
     if (!scope.current) { try { await consumerApi.restore() } catch { /* 未登录，走下方登录引导 */ } }
-    if (current !== sequence.current || currentRevision !== scope.revision) return
-    if (!scope.current || scope.current.workspace !== 'consumer') { setPhase('expired'); return }
-    setPhase('loading')
+    if (current !== sequence.current || currentRevision !== scope.revision) return null
+    if (!scope.current || scope.current.workspace !== 'consumer') { if (!options.silent) setPhase('expired'); return null }
+    if (!options.silent) setPhase('loading')
     try {
       const result = await scope.run(undefined, () => repository.detail(target))
-      if (!mounted.current || current !== sequence.current || currentRevision !== scope.revision) return
-      setDetail(result); setPhase('ready')
+      if (!mounted.current || current !== sequence.current || currentRevision !== scope.revision) return null
+      setDetail(result); if (!options.silent) setPhase('ready')
+      return result
     } catch (error) {
-      if (!mounted.current || current !== sequence.current || currentRevision !== scope.revision) return
+      if (options.silent || !mounted.current || current !== sequence.current || currentRevision !== scope.revision) return null
       setNotice(orderReadMessage(error))
       setPhase(isOrderReadUnauthorized(error) ? 'expired' : 'load-error')
+      return null
     }
   }
-  useEffect(() => { mounted.current = true; void load(); return () => { mounted.current = false } }, [])
+  /**
+   * 支付结果确认：调一次服务端查单（10号 §3.6.1），用返回的订单详情刷新页面；已出结果就按服务端
+   * 状态提示，未确认/查询失败则给提示与「重新查询」，不本地推断支付结果。
+   */
+  async function confirmPayment() {
+    const run = ++confirmRun.current
+    if (realRepository === null) return
+    setPayConfirm('confirming')
+    const currentRevision = scope.revision
+    if (!scope.current) { try { await consumerApi.restore() } catch { /* 未登录，走下方登录引导 */ } }
+    if (!mounted.current || run !== confirmRun.current) return
+    if (!scope.current || scope.current.workspace !== 'consumer') { setPayConfirm('idle'); setPhase('expired'); return }
+    try {
+      const receipt = await scope.run(undefined, () => realRepository.confirmPayment(orderId))
+      if (!mounted.current || run !== confirmRun.current || currentRevision !== scope.revision) return
+      setDetail(receipt.detail)
+      setPayConfirm(paymentConfirmationSettled(receipt.confirmation) ? 'idle' : 'unconfirmed')
+      const message = paymentResultNotice(receipt.detail)
+      if (message) void Taro.showToast({ title: message, icon: 'none', duration: 2500 }).catch(() => undefined)
+    } catch (error) {
+      if (!mounted.current || run !== confirmRun.current || currentRevision !== scope.revision) return
+      if (isOrderReadUnauthorized(error)) { setPayConfirm('idle'); setPhase('expired'); return }
+      setPayConfirm('failed')
+    }
+  }
+  useEffect(() => {
+    mounted.current = true
+    void (async () => {
+      const first = await load()
+      // 从支付流程跳进来的：首读仍是待付款才开始确认（已在别的入口拿到结果的不重复提示）。
+      if (first !== null && confirmOnMount && !preview && !paymentResultSettled(first)) void confirmPayment()
+    })()
+    return () => { mounted.current = false; confirmRun.current++ }
+  }, [])
   useDidShow(() => { if (phase === 'ready') void load() })
+  /** 本页发起的支付：窗口关闭后调一次服务端查单确认（只读预览没有真实支付，只重读一次夹具）。 */
+  function afterPaySubmitted() {
+    if (preview) { void load(); return }
+    void confirmPayment()
+  }
   function goLogin() { void Taro.switchTab({ url: '/consumer/pages/mine/index' }) }
   async function goBack() {
     if (Taro.getCurrentPages().length > 1) await Taro.navigateBack()
-    else await Taro.redirectTo({ url: `/consumer/pages/orders/list${preview ? '?preview=1' : ''}` })
+    else await Taro.redirectTo({ url: `/consumer/pages/orders/list${preview ? 'preview=1' : ''}` })
   }
-  function goOrders() { void Taro.redirectTo({ url: `/consumer/pages/orders/list${preview ? '?preview=1' : ''}` }) }
+  function goOrders() { void Taro.redirectTo({ url: `/consumer/pages/orders/list${preview ? 'preview=1' : ''}` }) }
+  const confirming = payConfirm === 'confirming'
   const ready = phase === 'ready' && detail !== null
   const badge = detail === null ? null : orderStatusBadge(detail)
   return <ConsumerPageLayout page='orderDetail' unit={unit} className='ord-page' style={style}
@@ -144,10 +199,19 @@ function DetailScreen({ preview, scenario, orderId }: { preview: boolean; scenar
           </View>
         </View>
         {/* 未支付单支付入口：仅凭服务端 actions.canPay（§3.7）。单击即建支付单并拉起微信原生支付
-            （booking/use-pay-launch，43 号裁决 2026-11-27，不再经过确认支付页），支付窗口结束后重读本页。
-            按钮形态沿 23:18010 DIV-106（h49.2 r12.8）：主蓝实心=去支付、描边=订单改期。 */}
-        {canInitiatePayment(detail) && <Button id='ord-go-pay' className='ordd-action ordd-action-primary' disabled={payLaunching}
-          onClick={() => { void launchPay(detail.orderId, { onSubmitted: () => { void load() }, onLoginRequired: goLogin }) }}>
+            （booking/use-pay-launch，43 号裁决 2026-11-27，不再经过确认支付页）；支付窗口结束后本页调一次
+            服务端查单确认支付结果（orders/payment-confirm，10号 §3.6.1）——确认期间不展示「去支付」，避免
+            结果未明时重复发起；未确认或查询失败给出提示与「重新查询」。按钮形态沿 23:18010 DIV-106（h49.2 r12.8）。 */}
+        {confirming && <View className='ord-refund-entry ordd-pay-confirm' role='status'>
+          <Text id='ord-pay-confirming' className='ord-pay-confirm-text'>{PAY_CONFIRMING_HINT}</Text>
+        </View>}
+        {(payConfirm === 'unconfirmed' || payConfirm === 'failed') && <View className='ord-refund-entry ordd-pay-confirm' role='status'>
+          <Text id='ord-pay-unconfirmed' className='ord-pay-confirm-text'>{payConfirm === 'failed' ? PAY_CONFIRM_FAILED_HINT : PAY_UNCONFIRMED_HINT}</Text>
+          <Button id='ord-pay-recheck' className='ord-pay-confirm-action' hoverClass='none'
+            onClick={() => { void confirmPayment() }}>重新查询支付结果</Button>
+        </View>}
+        {canInitiatePayment(detail) && !confirming && <Button id='ord-go-pay' className='ordd-action ordd-action-primary' disabled={payLaunching}
+          onClick={() => { void launchPay(detail.orderId, { onSubmitted: afterPaySubmitted, onLoginRequired: goLogin, submittedNotice: null }) }}>
           {payLaunching ? '正在发起支付…' : `去支付 ¥${detail.payAmount}`}
         </Button>}
         {/* §3.8 改期入口：仅凭服务端 actions.canReschedule（46号准入投影，ARCH-005 不在页面推导），

@@ -851,6 +851,11 @@ STAFF_INVITATION_LIST_OPERATIONS = {
 ORDER_WRITE_OPERATIONS = {
     'createOrder': ('post', '/c/orders', ('200', '201', '401', '403', '409', '503')),
     'createOrderPayment': ('post', '/c/orders/{orderId}/payments', ('200', '401', '403', '409', '503')),
+    # Contract 10 §3.6.1 (CCR-PAY-CONFIRM-001, 2026-12-02): the WeChat Pay mini-program route's
+    # merchant order query, called once after wx.requestPayment returns.
+    'confirmOrderPayment': (
+        'post', '/c/orders/{orderId}/payment-confirmation',
+        ('200', '400', '401', '403', '404', '503')),
 }
 
 
@@ -1077,6 +1082,21 @@ def check_order_write(spec, operation, method, path):
         assert responses['201']['content'] == responses['200']['content'], f'Order create replay changed: {name}'
         assert responses['200']['content']['application/json']['schema'] == {
             '$ref': '#/components/schemas/CreateOrderResponseEnvelope'}, f'Order create envelope changed: {name}'
+    elif name == 'confirmOrderPayment':
+        # Bodyless owner-only confirm: the client never supplies a payment result, so there is no
+        # request body to widen, and the reply is the order projection plus the verdict.
+        assert 'requestBody' not in operation, f'Payment confirmation must stay bodyless: {name}'
+        referenced = [parameter.get('$ref') for parameter in operation.get('parameters', [])]
+        assert referenced == ['#/components/parameters/OrderId',
+                              '#/components/parameters/RequestId'], f'Payment confirmation parameters changed: {name}'
+        assert responses['200']['content']['application/json']['schema'] == {
+            '$ref': '#/components/schemas/OrderPaymentConfirmationResponseEnvelope'
+        }, f'Payment confirmation envelope changed: {name}'
+        verdict = spec['components']['schemas']['PaymentConfirmationData']
+        assert verdict['required'] == ['outcome', 'applied'], f'Payment confirmation verdict shape changed: {name}'
+        assert verdict['properties']['outcome']['enum'] == [
+            'PAID', 'PENDING', 'CLOSED', 'RECONCILIATION_REQUIRED'], f'Payment confirmation outcomes changed: {name}'
+        assert verdict['properties']['applied']['type'] == 'boolean', f'Payment confirmation applied flag changed: {name}'
     else:
         body = dereference(spec, operation['requestBody'])
         assert body.get('required') is True, f'Payment initiation body must be required: {name}'

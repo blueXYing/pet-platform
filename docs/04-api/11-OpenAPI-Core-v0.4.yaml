@@ -3601,6 +3601,49 @@ paths:
           description: 成功
         '409':
           $ref: '#/components/responses/Conflict'
+  /c/orders/{orderId}/payment-confirmation:
+    post:
+      tags:
+      - C-Order
+      summary: 支付结果确认（查单）
+      description: 'Contract 10 §3.6.1 (CCR-PAY-CONFIRM-001, 2026-12-02): the merchant-side order
+        query the WeChat Pay mini-program route calls once after wx.requestPayment returns
+        (前端回调不保证可靠，订单状态以后端查单和支付成功回调通知为准). PAYMENT queries the
+        channel for the ORIGINAL payment number and records the verified answer through the
+        shared receipt writer; on a verified SUCCESS, ORDER applies it in the same round trip
+        through the idempotent PaymentSucceeded command. Bodyless; no query parameters; at most
+        two channel queries per call (a bounded second attempt after one second when the first
+        answer is non-terminal). The client never supplies a payment result. Owner-only: absent
+        or foreign order is the detail read''s 404 and triggers no channel call.'
+      operationId: confirmOrderPayment
+      x-implementation-status: IMPLEMENTED_DEFAULT_OFF
+      x-default-enabled: false
+      x-contract: 10-HTTP-API-Contract-v0.4.md
+      x-assembly-switch: pet.auth.c.enabled
+      x-route-party: USER
+      x-audience: MINIAPP
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/OrderId'
+      - $ref: '#/components/parameters/RequestId'
+      responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DependencyUnavailable'
+        '200':
+          description: 确认完成；订单详情反映服务端当前真实状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPaymentConfirmationResponseEnvelope'
   /c/orders/{orderId}/reschedule:
     post:
       tags:
@@ -22377,6 +22420,42 @@ components:
         properties:
           data:
             $ref: '#/components/schemas/OrderDetailData'
+    # Contract 10 §3.6.1 (CCR-PAY-CONFIRM-001): the buyer's payment confirmation. No date-time
+    # field is introduced here; the order projection is OrderDetailData unchanged.
+    PaymentConfirmationData:
+      type: object
+      required:
+      - outcome
+      - applied
+      properties:
+        outcome:
+          type: string
+          enum:
+          - PAID
+          - PENDING
+          - CLOSED
+          - RECONCILIATION_REQUIRED
+          description: PAID=经核验的成功凭证已在册；PENDING=尚无终态（未发出/渠道非终态/本次查询不确定）；
+            CLOSED=渠道证实已关闭未扣款；RECONCILIATION_REQUIRED=需人工核对，绝不作为已支付呈现
+        applied:
+          type: boolean
+          description: 服务端是否在本次请求内把支付成功当场应用到订单；false 不代表失败，订单结果以事件投递为准
+    OrderPaymentConfirmationData:
+      allOf:
+      - $ref: '#/components/schemas/OrderDetailData'
+      - type: object
+        required:
+        - paymentConfirmation
+        properties:
+          paymentConfirmation:
+            $ref: '#/components/schemas/PaymentConfirmationData'
+    OrderPaymentConfirmationResponseEnvelope:
+      allOf:
+      - $ref: '#/components/schemas/BaseEnvelope'
+      - type: object
+        properties:
+          data:
+            $ref: '#/components/schemas/OrderPaymentConfirmationData'
     AuthTimestamp:
       type: string
       minLength: 1

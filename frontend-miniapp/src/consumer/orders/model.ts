@@ -302,6 +302,18 @@ export function statusVariant(status: DisplayOrderStatus): string {
   return `is-${status.toLowerCase().replace(/_/g, '-')}`
 }
 
+// ---- 支付结果回查（2026-12-02 产品负责人验收：支付完成返回商家后页面停在「待付款」）----
+// 微信支付窗口关闭不等于服务端已知结果（渠道异步通知）；页面在窗口关闭后回查订单，事实→展示
+// 的判断仍归本模块（ARCH-005：页面不读原始事实字段）。
+/** 服务端是否已给出支付结果：离开「待付款」即算——已支付会变为待确认/待服务，超时关闭变为已取消。 */
+export function paymentResultSettled(detail: OrderDetailView): boolean {
+  return detail.displayStatus !== 'PENDING_PAYMENT'
+}
+/** 回查拿到结果后的提示：已支付才提示「支付成功」；其它结果（如超时关闭）不提示，由状态徽标表达。 */
+export function paymentResultNotice(detail: OrderDetailView): string {
+  return statusFact(detail, 'paymentStatus') === 'PAID' ? '支付成功，订单已更新。' : ''
+}
+
 /** 页面错误文案（12号错误码语义 + 403/404 防探测同文案）。 */
 export function orderReadMessage(error: unknown): string {
   if (error instanceof ApiError) {

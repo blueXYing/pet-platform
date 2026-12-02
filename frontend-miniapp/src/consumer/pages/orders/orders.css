@@ -122,6 +122,11 @@
 .ordd .ord-refund-entry { margin: calc(var(--ord-unit) * 16.7) calc(var(--ord-unit) * 21.5) 0; width: auto; border-radius: calc(var(--ord-unit) * 16.7); }
 .ordd .ord-refund-entry-title { font-size: calc(var(--ord-unit) * 14.6); font-weight: 700; color: #111827; }
 .ordd .ord-refund-entry-link { align-self: stretch; margin-top: calc(var(--ord-unit) * 12.5); height: calc(var(--ord-unit) * 49.2); border-radius: calc(var(--ord-unit) * 12.85); background: #5baae8; color: #ffffff; font-size: calc(var(--ord-unit) * 15); line-height: calc(var(--ord-unit) * 21.4); font-weight: 600; text-align: center; }
+/* 支付结果回查提示卡（2026-12-02；卡壳复用 .ord-refund-entry 家族）：确认中/超时文案 #577683 12.5，
+   「重新查询支付结果」文字钮 #3185ba（.ordd 前缀压 button 原生重置）。 */
+.ordd .ord-pay-confirm-text { font-size: calc(var(--ord-unit) * 12.5); line-height: calc(var(--ord-unit) * 18.75); color: #577683; }
+.ordd .ordd-pay-confirm { display: flex; flex-direction: column; align-items: flex-start; }
+.ordd .ord-pay-confirm-action { display: inline-flex; margin-top: calc(var(--ord-unit) * 8); color: #3185ba; font-size: calc(var(--ord-unit) * 12.5); line-height: calc(var(--ord-unit) * 18.75); }
 /* §3.7 联系电话区块（2026-10-19 裁决；卡壳复用 .ord-refund-entry 家族，129:11378 面板词汇：
    服务热线 label #8aa0ac 12.5 + 号码 #5baae8 700 21，复制/拨打双钮等宽，拨打主蓝实心）。 */
 .ordd .ord-contact-line { display: flex; align-items: baseline; justify-content: space-between; gap: calc(var(--ord-unit) * 8); margin-top: calc(var(--ord-unit) * 8); }

@@ -1,8 +1,10 @@
 package com.petplatform.boot.config;
 
 import com.petplatform.order.api.query.OrderPaymentFactsApi;
+import com.petplatform.payment.api.command.PaymentConfirmationApi;
 import com.petplatform.payment.api.command.PaymentPreparationApi;
 import com.petplatform.payment.biz.application.PaymentChannel;
+import com.petplatform.payment.biz.application.PaymentConfirmationService;
 import com.petplatform.payment.biz.application.PaymentDispatchService;
 import com.petplatform.payment.biz.application.PaymentNotificationService;
 import com.petplatform.payment.biz.infrastructure.provider.LakalaHttpClient;
@@ -68,23 +70,50 @@ public class PaymentDispatchConfiguration {
         }
     }
 
+    /**
+     * The ORDER dispatch channel settings, shared by the dispatch service and the buyer's
+     * confirmation kernel. Named like the payment center's own Settings bean on purpose: when both
+     * switches are on there are two beans of this type and every injection point resolves its own
+     * by parameter name.
+     */
     @Bean
-    PaymentDispatchService paymentDispatchService(DataSource source, com.petplatform.common.SnowflakeIdGenerator ids, ScheduleCapacityGuardApi guard,
-            OrderPaymentFactsApi orders, PaymentIdentityApi identities, PaymentPreparationApi preparation,
-            PaymentChannel channel, PaymentNotificationService notifications, DispatchSettings settings,
-            PaymentFoundationConfiguration.LakalaSettings lakala, ObjectProvider<Clock> clocks) {
+    PaymentDispatchService.Settings paymentDispatchChannelSettings(DispatchSettings settings,
+            PaymentFoundationConfiguration.LakalaSettings lakala) {
         try {
             byte[] key = Base64.getDecoder().decode(read(settings.parameterKeyPath(), 256).strip());
-            if (key.length != 32 || lakala.channelTimeZone() == null) throw new IllegalArgumentException();
-            var dispatch = new PaymentDispatchService.Settings(settings.outOrgCode(), settings.subject(),
+            if (key.length != 32 || lakala.channelTimeZone() == null || lakala.channelTimeZone().isBlank())
+                throw new IllegalArgumentException();
+            var channel = new PaymentDispatchService.Settings(settings.outOrgCode(), settings.subject(),
                     settings.requestIp(), settings.notifyUrl(), ZoneId.of(lakala.channelTimeZone()),
                     new SecretKeySpec(key, "AES"), settings.terminalCloseCapability());
             java.util.Arrays.fill(key, (byte) 0);
-            return new PaymentDispatchService(source, ids, guard, orders, identities, preparation,
-                    channel, notifications, dispatch, clocks.getIfAvailable(Clock::systemUTC));
+            return channel;
         } catch (Exception failure) {
-            throw new IllegalStateException("Payment dispatch settings unavailable");
+            throw new IllegalStateException("Payment dispatch channel settings unavailable");
         }
+    }
+
+    @Bean
+    PaymentDispatchService paymentDispatchService(DataSource source, com.petplatform.common.SnowflakeIdGenerator ids, ScheduleCapacityGuardApi guard,
+            OrderPaymentFactsApi orders, PaymentIdentityApi identities, PaymentPreparationApi preparation,
+            PaymentChannel channel, PaymentNotificationService notifications,
+            PaymentDispatchService.Settings paymentDispatchChannelSettings, ObjectProvider<Clock> clocks) {
+        return new PaymentDispatchService(source, ids, guard, orders, identities, preparation,
+                channel, notifications, paymentDispatchChannelSettings, clocks.getIfAvailable(Clock::systemUTC));
+    }
+
+    /**
+     * The buyer's payment confirmation (HTTP contract 10 §3.6.1, WeChat Pay official route): one
+     * synchronous channel query for the ORDER payment, through the shared receipt writer. Rides the
+     * same pet.payment switch as dispatch; no new switch and no startup I/O.
+     */
+    @Bean
+    PaymentConfirmationApi paymentConfirmationApi(DataSource source, PaymentChannel channel,
+            PaymentNotificationService notifications,
+            PaymentDispatchService.Settings paymentDispatchChannelSettings,
+            ObjectProvider<Clock> clocks) {
+        return new PaymentConfirmationService(source, channel, notifications, paymentDispatchChannelSettings,
+                clocks.getIfAvailable(Clock::systemUTC));
     }
 
     private static String read(String path, int limit) throws Exception {

@@ -455,6 +455,69 @@ PaymentApi.createPayment
 
 ---
 
+## 3.6.1 支付结果确认（查单）
+
+2026-12-02 增补（CCR-PAY-CONFIRM-001，产品负责人裁决）。依据微信支付官方指引《小程序调起支付》与《支付回调和查单实现指引》：`wx.requestPayment` 的前端回调并不保证可靠，**不可只依赖前端回调判断订单支付状态**，订单状态需以后端查询订单和支付成功回调通知为准。因此小程序在支付窗口正常结束后调用本接口一次，由后端向渠道查单并当场把结果应用到订单；**前端不做循环读取**。
+
+### POST `/api/v1/c/orders/{orderId}/payment-confirmation`
+
+Header：`X-Request-Id` 必填（终态 UUID，23号）。
+
+Request：无请求体；拒绝任何 query 参数。
+
+Response（HTTP 200）：
+
+```json
+{
+  "orderId": "2019000000000000001",
+  "orderNo": "2019000000000000002",
+  "displayStatus": "PENDING_CONFIRM",
+  "…": "OrderDetailData 其余字段，与 §3.7 详情读同构（含 merchantContact / priceSource / originalPrice / flashDiscount）",
+  "paymentConfirmation": {
+    "outcome": "PAID",
+    "applied": true
+  }
+}
+```
+
+`paymentConfirmation.outcome` 四值：
+
+| 取值 | 含义 | 小程序处理 |
+| --- | --- | --- |
+| `PAID` | 已有一份经核验的成功凭证（渠道查单或签名回调），订单已支付 | 展示服务端订单状态 |
+| `PENDING` | 尚无终态：预下单从未发出、渠道答非终态、或本次查询不确定（网络/验签/协议异常） | 提示「暂未确认到支付结果，请稍后在订单详情查看，无需重复支付」，提供「重新查询」 |
+| `CLOSED` | 渠道已证实支付关闭（超时或用户关闭），未发生扣款 | 展示服务端订单状态 |
+| `RECONCILIATION_REQUIRED` | 出现退款/撤销或不一致状态，需人工核对；**绝不**作为已支付呈现 | 展示服务端订单状态 |
+
+`paymentConfirmation.applied`：服务端是否在本次请求内把支付成功当场应用到订单上。为 `false` 不代表失败——订单结果以事件投递为准，响应里的订单详情反映服务端当前真实状态。
+
+规则：
+
+- 仅订单本人可调用；不存在或非本人的订单与 §3.7 详情读同样返回 404（防枚举），且不发起任何渠道调用。
+- 订单从未创建过支付单时直接返回 `PENDING`（不查渠道、无回执），不是权限错误。
+- 查单只查**原付款号 + 原交易日期**，不重新预下单、不换号、不延长期限；一次调用最多两次渠道查询（首次答非终态时等待 1 秒后再查一次，最坏约 2 秒，对小程序仍是一次往返）。
+- 渠道结果只经原 PAYMENT 成功写入器落账（与签名回调共用，通知与查单竞争只产生一次成功事件）。客户端不携带任何支付结果，**无法伪造成功**。
+- 查到成功后，ORDER 通过与 `PaymentSucceededEvent.v1` 消费者相同的幂等命令当场推进订单（ORDER 在自己事务内重新核验 PAYMENT 受保护事实）；其后事件分发器投递同一事件时重放为空操作，结算等其它消费方不受影响。
+- 内核未装配（`pet.payment.enabled=false`）时失败关闭 503。
+
+内部调用：
+
+```text
+PaymentConfirmationApi.confirm → PaymentChannel.lookup → PaymentNotificationService.receiveQuery
+OrderPaymentResultApi.consumePaymentSucceeded（仅 outcome=PAID）
+```
+
+典型错误：
+
+```text
+COMMON_INVALID_ARGUMENT     orderId 形状不合法 / X-Request-Id 缺失或非终态 UUID / 带 query 参数
+COMMON_NOT_FOUND            订单不存在或非本人
+COMMON_UNAUTHORIZED         未登录或会话失效
+COMMON_DEPENDENCY_UNAVAILABLE  支付内核未装配
+```
+
+---
+
 ## 3.7 C 端订单查询
 
 ```text

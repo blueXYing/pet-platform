@@ -283,12 +283,13 @@ export function BookingSheet({ serviceId, storeId: storeIdParam, preview, scenar
   }
   function goPay() {
     if (!receipt) return
-    // 43 号：支付窗口结束后直接去订单详情（navigateTo 保留当前页；支付终态以服务端为准）。
+    // 43 号：支付窗口结束后直接去订单详情（navigateTo 保留当前页；支付终态以服务端为准）；
+    // paySubmitted=1 让详情页进入后自动回查支付结果（2026-12-02；只读预览不带）。
     void launchPay(receipt.orderId, { onSubmitted: goOrderDetail, onLoginRequired: goLogin })
   }
   function goOrderDetail() {
     if (!receipt) return
-    void Taro.navigateTo({ url: `/consumer/pages/orders/detail?${preview ? 'preview=1&' : ''}orderId=${encodeURIComponent(receipt.orderId)}` })
+    void Taro.navigateTo({ url: `/consumer/pages/orders/detail?${preview ? 'preview=1&' : 'paySubmitted=1&'}orderId=${encodeURIComponent(receipt.orderId)}` })
       .catch(() => setNotice('页面跳转失败，请重试'))
   }
   function goPetForm() {
