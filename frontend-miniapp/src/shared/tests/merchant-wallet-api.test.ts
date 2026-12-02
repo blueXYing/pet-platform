@@ -184,7 +184,8 @@ test('product hard-rule static guards for wallet, receiver, and C-end pay launch
   // C 端支付发起：真实模式调用 Taro.requestPayment，preview 跳过，不展示渠道选择器，不虚构已支付态
   assert.match(payLaunch, /await Taro\.requestPayment\(/)
   assert.match(payLaunch, /if \(preview\)/)
-  assert.match(payLaunchRules, /微信支付已提交，正在确认订单支付结果，请前往订单详情查看最终状态。/)
+  // 2026-12-02：订单详情页会在支付窗口关闭后自动回查，提示文案随之更新（仍不声称已支付）。
+  assert.match(payLaunchRules, /微信支付已提交，订单详情会自动确认支付结果，最终状态以服务端为准。/)
   assert.match(payLaunchRules, /已取消微信支付，可点击按钮重新发起。/)
   assert.doesNotMatch(payLaunch + payLaunchRules, /支付宝/)
 })

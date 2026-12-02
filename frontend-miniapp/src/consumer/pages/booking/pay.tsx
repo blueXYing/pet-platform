@@ -82,7 +82,8 @@ function PayLaunchScreen({ preview, scenario, orderId }: { preview: boolean; sce
   useEffect(() => { mounted.current = true; void load(); return () => { mounted.current = false; sequence.current++ } }, [load])
   useDidShow(() => { if (phase === 'ready') void load() })
 
-  const detailUrl = `/consumer/pages/orders/detail?${preview ? 'preview=1&' : ''}orderId=${encodeURIComponent(orderId)}`
+  // paySubmitted=1：订单详情页进入后自动回查支付结果（2026-12-02；只读预览不带）。
+  const detailUrl = `/consumer/pages/orders/detail?${preview ? 'preview=1&' : 'paySubmitted=1&'}orderId=${encodeURIComponent(orderId)}`
   const listUrl = `/consumer/pages/orders/list${preview ? '?preview=1' : ''}`
   // 43 号：支付窗口结束后直接去订单详情（本页是兜底页，替换自身）。
   function goOrderDetail() {
