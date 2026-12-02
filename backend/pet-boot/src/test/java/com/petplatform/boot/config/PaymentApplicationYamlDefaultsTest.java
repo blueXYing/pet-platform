@@ -48,6 +48,19 @@ class PaymentApplicationYamlDefaultsTest {
         assertThat(raw(yaml("application-prod.yml"), "pet.payment.center.demo.enabled")).isEqualTo("false");
     }
 
+    /**
+     * 2026-12-02 ruling: the channel terminal-close capability (41号 close-then-query before an
+     * unpaid order expires) is on in every profile. Before this the key was simply absent, i.e. an
+     * implicit false everywhere, so any order whose payment had been dispatched could never be
+     * expired and sat in PENDING_PAYMENT with no way to pay again.
+     */
+    @Test void terminalCloseCapabilityIsOffByDefaultAndOnInEveryProfile() throws Exception {
+        assertThat(raw(yaml("application.yml"), "pet.payment.dispatch.terminal-close-capability")).isEqualTo("false");
+        for (String profile : List.of("application-dev.yml", "application-test.yml", "application-prod.yml")) {
+            assertThat(raw(yaml(profile), "pet.payment.dispatch.terminal-close-capability")).as(profile).isEqualTo("true");
+        }
+    }
+
     @Test void profileConfigDataImportsApprovedAftersaleCatalogWithoutError() {
         for (String profile : List.of("dev", "test", "prod")) {
             var env = new org.springframework.core.env.StandardEnvironment();

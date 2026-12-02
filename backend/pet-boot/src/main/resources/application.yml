@@ -157,6 +157,10 @@ pet:
       subject: ${LAKALA_SUBJECT:}
       request-ip: ${LAKALA_REQUEST_IP:}
       notify-url: ${LAKALA_PAY_NOTIFY_URL:}
+      # 渠道终态关单能力（41 号 §关单/查单）：支付窗口到期时先向渠道关单、再查单确认 CLOSE，
+      # 订单才会按「未支付超时」关闭。2026-12-02 产品负责人裁决在 dev/test/prod 开启（此前各环境
+      # 均为隐式 false：点过「去支付」的未付订单永远无法到期关闭）；基础层保持 false。
+      terminal-close-capability: false
     lakala:
       notification-certificate-path: ${LAKALA_NOTIFY_CERT_PATH:}
       channel-time-zone: ${LAKALA_CHANNEL_TIMEZONE:Asia/Shanghai}

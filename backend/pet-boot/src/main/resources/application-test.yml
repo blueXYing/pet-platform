@@ -27,6 +27,8 @@ pet:
     enabled: true
     dispatch:
       environment: ${LAKALA_ENV:PRODUCTION}
+      # 2026-12-02 产品负责人裁决：与 dev/prod 同口径开启（见 21 号清单）。
+      terminal-close-capability: true
     lakala:
       settle-type: ${LAKALA_SETTLE_TYPE:1}
     center:

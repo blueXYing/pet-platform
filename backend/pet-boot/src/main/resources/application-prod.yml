@@ -27,6 +27,8 @@ pet:
     enabled: true
     dispatch:
       environment: PRODUCTION
+      # 2026-12-02 产品负责人裁决：与 dev/test 同口径开启（见 21 号清单）。
+      terminal-close-capability: true
     center:
       demo:
         enabled: false
