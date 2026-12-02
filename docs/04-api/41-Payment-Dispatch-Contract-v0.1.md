@@ -24,6 +24,8 @@
 
 查单必须使用首次请求对应的渠道交易日期，不能跨午夜换成当天。`BBS00000` 只表示查到；状态 SUCCESS 才是候选成功。查询成功通过包内受信渠道适配器交给原 PAYMENT 成功写入器，核对商户、原号、金额、钱包、流水、实付及时间，并在同店 guard/同事务保存来源 QUERY、原响应 SHA-256、去重摘要、PAID 与唯一成功事件。通知与查询竞争只产生一次成功事件；退款/撤销先到仍保留 RECONCILIATION_REQUIRED。外部 SYSTEM DTO 不是成功证明。
 
+2026-12-02 增补（[CCR-PAY-CONFIRM-001](../../planning/ccr/CCR-PAY-CONFIRM-001.md)，HTTP 契约 10 §3.6.1）：上述「原号查单 + 原写入器落账」能力另由 `PaymentConfirmationApi.confirm` 暴露给 C 端支付结果确认接口——小程序在 `wx.requestPayment` 回调返回后调一次，PAYMENT 用原付款号查渠道（首次非终态等 1 秒再查一次，最多两次），结果仍只经 `PaymentNotificationService.receiveQuery` 落账；查到成功后 ORDER 通过与事件消费者相同的幂等命令当场推进订单。不重新预下单、不换号、不延长期限；客户端不携带支付结果，无法伪造成功。
+
 ## 4. 到期协议
 
 原预约到期任务及 generation 不变。ORDER 先在短事务验证当前订单、预约和原截止确实到期，再在事务外调用 `PaymentExpiryCoordinationApi.reconcileForExpiry`。SYSTEM 请求键固定 `PAYMENT_EXPIRY_ORDER:{orderId}:0`；命令必须核对原订单/店/期限，重试不改变目标。

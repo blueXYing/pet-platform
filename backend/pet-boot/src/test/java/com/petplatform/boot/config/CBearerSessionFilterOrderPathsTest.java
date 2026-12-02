@@ -23,6 +23,14 @@ class CBearerSessionFilterOrderPathsTest {
             "/api/v1/c/orders/9500000000000701/aftersales"));
         assertTrue(CBearerSessionFilter.protectedPath(
             "/api/v1/c/orders/9500000000000701/aftersale-eligibility"));
+        // Contract 10 §3.6.1 (CCR-PAY-CONFIRM-001, 2026-12-02): the buyer's payment confirmation
+        // is session-scoped and owner-only; the lookalike plural stays outside the family.
+        assertTrue(CBearerSessionFilter.protectedPath(
+            "/api/v1/c/orders/9500000000000701/payment-confirmation"));
+        assertFalse(CBearerSessionFilter.protectedPath(
+            "/api/v1/c/orders/9500000000000701/payment-confirmations"));
+        assertFalse(CBearerSessionFilter.protectedPath(
+            "/api/v1/c/orders/9500000000000701/payment-confirmation/recheck"));
 
         // Lookalikes and unimplemented neighbors stay outside the family.
         assertFalse(CBearerSessionFilter.protectedPath("/api/v1/c/ordersx"));

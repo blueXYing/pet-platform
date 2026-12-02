@@ -88,8 +88,10 @@ public class CSessionSecurityConfiguration {
             a.requestMatchers("/api/v1/c/notification-preferences").permitAll();
             // Orders, reschedule, verification, refund applications
             a.requestMatchers(HttpMethod.GET, "/api/v1/c/orders", "/api/v1/c/orders/*").permitAll();
-            a.requestMatchers(HttpMethod.POST, "/api/v1/c/orders", "/api/v1/c/orders/*/payments")
-                .permitAll();
+            a.requestMatchers(HttpMethod.POST, "/api/v1/c/orders", "/api/v1/c/orders/*/payments",
+                    // Contract 10 §3.6.1: the buyer's payment confirmation (one channel query); the
+                    // MINIAPP Bearer is enforced by CBearerSessionFilter.
+                    "/api/v1/c/orders/*/payment-confirmation").permitAll();
             a.requestMatchers(HttpMethod.GET, "/api/v1/c/orders/*/verification-code").permitAll();
             a.requestMatchers(HttpMethod.POST, "/api/v1/c/orders/*/verification-code").permitAll();
             a.requestMatchers(HttpMethod.POST, "/api/v1/c/orders/*/refund-applications").permitAll();

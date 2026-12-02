@@ -91,6 +91,8 @@ public final class CBearerSessionFilter extends OncePerRequestFilter {
         || path.equals("/api/v1/c/orders")
         || path.matches("/api/v1/c/orders/[^/]+")
         || path.matches("/api/v1/c/orders/[^/]+/payments")
+        // Contract 10 §3.6.1: the buyer's payment confirmation — only the owner may confirm an order's payment.
+        || path.matches("/api/v1/c/orders/[^/]+/payment-confirmation")
         // Merchant workbench service management (ADM-001 write slice): MINIAPP Bearer enforced.
         || path.equals("/api/v1/merchant/services")
         || path.startsWith("/api/v1/merchant/services/")

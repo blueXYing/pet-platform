@@ -9,7 +9,7 @@ export type RequestPaymentOutcome =
 /** 用户在微信支付窗口取消后的提示：只说明可以再次发起，不推断支付结果。 */
 export const PAY_CANCELLED_NOTICE = '已取消微信支付，可点击按钮重新发起。'
 /** 微信支付窗口正常结束（支付已提交）后的提示：终态一律以服务端订单为准，绝不本地虚构“已支付”；
- *  订单详情页会自动回查（orders/payment-confirm.ts），这里只说明正在确认。 */
+ *  订单详情页会向服务端做一次支付结果确认（10号 §3.6.1，微信官方路线），这里只说明正在确认。 */
 export const PAY_SUBMITTED_NOTICE = '微信支付已提交，订单详情会自动确认支付结果，最终状态以服务端为准。'
 /** 上次发起结果尚未确认时沿用原请求编号重试的提示（同一 X-Request-Id，不会重复发起）。 */
 export const PAY_PENDING_LAUNCH_NOTICE = '上次支付发起结果尚未确认，本次沿用原请求编号，不会重复发起。'
