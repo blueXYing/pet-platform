@@ -35,5 +35,10 @@ public final class PaymentConfirmationTypes {
     public record SuccessClaim(String paymentId, String orderId, String successEventId,
             String channelTradeNo, BigDecimal paidAmount, OffsetDateTime paidAt) {}
 
+    /**
+     * The confirm verdict. {@code paymentId} is null exactly when {@code outcome} is {@code PENDING}
+     * because the order never had a payment; {@code successClaim} is non-null only for
+     * {@link Outcome#PAID}.
+     */
     public record ConfirmedResult(String paymentId, Outcome outcome, SuccessClaim successClaim) {}
 }

@@ -13,6 +13,7 @@ import com.petplatform.merchant.api.dto.MerchantStoreContactDTO;
 import com.petplatform.merchant.api.query.MerchantStoreContactQueryApi;
 import com.petplatform.merchant.api.query.StoreIdQuery;
 import com.petplatform.order.api.command.OrderPaymentResultApi;
+import com.petplatform.order.api.dto.OrderPaymentResultTypes.ConsumePaymentResult;
 import com.petplatform.order.api.dto.OrderPaymentResultTypes.ConsumePaymentSucceededCommand;
 import com.petplatform.order.api.query.OrderQueryApi.OrderIdQuery;
 import com.petplatform.order.biz.apiimpl.OrderQueryApiImpl;
@@ -97,17 +98,18 @@ public class COrderPaymentConfirmationController {
      * Hands PAYMENT's success claim to ORDER's own idempotent command. ORDER re-proves the guarded
      * PAYMENT fact inside its transaction, so a stale or mismatched claim is simply rejected there;
      * any rejection leaves the outbox delivery as the authority and the detail read reports what
-     * ORDER currently says.
+     * ORDER currently says. True only when THIS call moved the order: an order that was already
+     * paid (by the signed callback or an earlier confirm) replays as a no-op and reports false.
      */
     private boolean apply(SuccessClaim claim, CommandContext context) {
         if (claim == null || results.getIfAvailable() == null) return false;
         try {
-            results.getObject().consumePaymentSucceeded(new ConsumePaymentSucceededCommand(
+            ConsumePaymentResult result = results.getObject().consumePaymentSucceeded(new ConsumePaymentSucceededCommand(
                     new CommandContext("EVENT:PAYMENT_SUCCEEDED:" + claim.successEventId(),
                             context.traceId(), OperatorType.SYSTEM, null, "OUTBOX"),
                     claim.successEventId(), claim.paymentId(), claim.orderId(), claim.channelTradeNo(),
                     claim.paidAmount(), claim.paidAt()));
-            return true;
+            return result != null && result != ConsumePaymentResult.NOOP;
         } catch (RuntimeException notApplied) {
             return false;
         }

@@ -99,9 +99,27 @@ class PaymentConfirmationAcceptanceTest {
             assertEquals(1L, fixture.count("SELECT COUNT(*) FROM order_payment_result"));
             assertEquals(1L, fixture.count("SELECT COUNT(*) FROM integration_event_outbox "
                     + "WHERE event_type='OrderPaidEvent.v1'"));
-            // A repeated confirm is a pure read of the recorded terminal state: no further channel call.
-            assertEquals("PAID", verdict(fixture.confirm(booking.orderId(), booking.userId()).data()).get("outcome"));
+            // A repeated confirm is a pure read of the recorded terminal state: no further channel
+            // call, and the order was not moved by this request.
+            Map<String, Object> again = fixture.confirm(booking.orderId(), booking.userId()).data();
+            assertEquals("PAID", verdict(again).get("outcome"));
+            assertEquals(false, verdict(again).get("applied"));
             assertEquals(1, fixture.channel.queries.get());
+        }
+    }
+
+    @Test
+    void anOrderThatNeverHadAPaymentIsPendingNotForbidden() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            CreateOrderResult booking = fixture.foundation.book();
+            String orderId = booking.orderId();
+            assertEquals(0L, fixture.count("SELECT COUNT(*) FROM payment_order WHERE order_id=?", orderId));
+            Map<String, Object> data = fixture.confirm(orderId, fixture.owner(orderId)).data();
+            assertEquals("PENDING", verdict(data).get("outcome"));
+            assertEquals(false, verdict(data).get("applied"));
+            assertEquals("PENDING_PAYMENT", data.get("displayStatus"));
+            assertEquals(0, fixture.channel.queries.get());
+            assertEquals(0L, fixture.count("SELECT COUNT(*) FROM payment_channel_receipt"));
         }
     }
 

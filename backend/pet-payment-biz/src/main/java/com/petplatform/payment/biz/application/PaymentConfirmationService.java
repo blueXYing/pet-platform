@@ -90,9 +90,15 @@ public final class PaymentConfirmationService implements PaymentConfirmationApi 
             if (row == null) return null;
             return new Binding(row, payments.mapper.selectDispatchForUpdate(row.id()));
         });
-        // The buyer may only confirm their own payment; absence and foreign ownership are the same answer.
-        if (binding == null || binding.payment().orderId() != orderId
-                || binding.payment().userId() != id(userId)) throw forbidden();
+        if (binding == null) {
+            // No payment was ever created for this order: nothing to confirm and nothing that could
+            // have been charged — the honest answer is "not confirmed", never a permission failure.
+            return new ConfirmedResult(null, Outcome.PENDING, null);
+        }
+        // The buyer may only confirm their own payment; a foreign payment is forbidden here.
+        if (binding.payment().orderId() != orderId || binding.payment().userId() != id(userId)) {
+            throw forbidden();
+        }
         PaymentFoundationStore.Row payment = binding.payment();
         if ("RECONCILIATION_REQUIRED".equals(payment.dispatchState())) {
             return result(payment, Outcome.RECONCILIATION_REQUIRED);
