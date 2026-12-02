@@ -50,16 +50,20 @@
       "bytes": 514
     },
     {
-      "nodeId": "116:6010",
-      "file": "frontend-miniapp/src/consumer/assets/messages/row-chevron.png",
-      "scale": 3,
+      "nodeId": "116:5591",
+      "file": "frontend-miniapp/src/consumer/assets/messages/sender-platform.jpg",
+      "source": "Figma MCP asset (image fill 48dd4388…, 512x512 JPEG, exact bytes)",
       "status": "DOWNLOADED",
-      "sha256": "b6bb8fe7ed9c0953e2971ee5eec73d02ad86e90c0353e0e18cd84d976c118c55",
-      "bytes": 981,
-      "note": "list row right chevron #ea9340 (116:5755 Icon-29)"
+      "sha256": "2ed14bd9dbee8a82ac27d90ebff88488689b5bfc558c55b1cba4236f1681f7c8",
+      "bytes": 110493,
+      "note": "official-account avatar 宠友圈官方 (116:5604 IMG-151) — row avatar for platform notifications (V1 notifications carry no sender avatar)"
     }
   ],
   "discarded": [
+    {
+      "nodeId": "116:6010",
+      "note": "row-chevron.png #ea9340 (116:5755 Icon-29) was the orange like glyph of the 赞和收藏 sub-frame; the 116:5219 main frame rows carry no trailing icon — dropped 2026-12-02"
+    },
     {
       "nodeId": "116:5521",
       "note": "huaban paper texture 962KB@3x — visually indistinguishable noise; replaced by solid #f0fbff (registry 4.6 deviation)"
