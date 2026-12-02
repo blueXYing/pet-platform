@@ -47,7 +47,9 @@ class ContractSmokeRegressions(unittest.TestCase):
         self.assertEqual(result['catalogSearchOperations'], 1)
         self.assertEqual(result['cityOperations'], 1)
         self.assertEqual(result['petHealthRecordOperations'], 4)
-        # Union 244 = 242 + 2 CCR-SCH-SLOT-003 schedule week-template routes (GET+PUT,
+        # Union 245 = 244 + 1 CCR-PAY-CONFIRM-001 C order payment-confirmation route (POST,
+        # 2026-12-02; backend queries the channel and applies the result in one round trip).
+        # 244 = 242 + 2 CCR-SCH-SLOT-003 schedule week-template routes (GET+PUT,
         # 2026-11-13; read-time expansion + order-time materialization).
         # (242 = 239 + 3 CCR-SCH-SLOT-002 schedule routes (batch-generate + booking-window
         #  GET/PUT, 2026-11-13); 239 = 238 + 1 merchant verification-record read
@@ -55,7 +57,7 @@ class ContractSmokeRegressions(unittest.TestCase):
         #  238 = 236 + 2 merchant readside CCR reads (avatar-url, reviews/summary, 2026-11-06)
         #  236 = 206 + 1 catalog search + 1 city directory + 4 health records;
         #  206 = 163 baseline + 3 encyclopedia + 11 admin trade + 8 governance + 22 ops console).
-        self.assertEqual(result['operations'], 244)
+        self.assertEqual(result['operations'], 245)
         self.assertGreater(result['stringIdProperties'], 0)
         # Contract 58 favorite/footprint face (2026-10-13): seven reviewed operations.
         self.assertEqual(result['favtrackHttpOperations'], 7)
