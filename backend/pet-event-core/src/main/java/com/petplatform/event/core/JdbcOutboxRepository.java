@@ -97,11 +97,17 @@ public final class JdbcOutboxRepository {
         });
     }
 
-    /** Return a claimed row to NEW: no consumer is registered on this node (configuration gap, not failure). */
-    public boolean release(OutboxLease lease) {
+    /**
+     * No consumer is registered on this node for the claimed event's type (deployment gap, not a
+     * business failure): back to NEW and not claimable until {@code deferBy} elapses. Releasing
+     * without a deferral re-claimed the same head-of-the-line row forever and starved every later
+     * event (2026-12-02: PaymentSucceeded events stayed NEW and paid orders never advanced).
+     */
+    public boolean deferWithoutConsumers(OutboxLease lease, Duration deferBy) {
+        long micros = positiveMillis(deferBy) * 1000;
         return inTransaction(() -> {
             lockRow(lease.id());
-            return outbox().updateRelease(lease.id(), lease.owner()) == 1;
+            return outbox().updateDefer(micros, lease.id(), lease.owner()) == 1;
         });
     }
 

@@ -18,7 +18,7 @@ public interface OutboxMapper {
 
     int updateMarkFailed(@Param("micros") long micros, @Param("id") long id, @Param("owner") String owner);
 
-    int updateRelease(@Param("id") long id, @Param("owner") String owner);
+    int updateDefer(@Param("micros") long micros, @Param("id") long id, @Param("owner") String owner);
 
     Long selectIdForUpdate(@Param("id") long id);
 

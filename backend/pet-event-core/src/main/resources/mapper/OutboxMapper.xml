@@ -6,11 +6,14 @@
 
     <update id="setTimeZoneUtc">SET SESSION time_zone = '+00:00'</update>
 
+    <!-- A NEW row whose next_retry_at is still ahead was deferred for lack of a consumer on this
+         node (2026-12-02): it must not be re-claimed in a tight loop at the head of the queue,
+         or every later event starves behind it (paid orders never advanced). -->
     <select id="selectClaimCandidate" resultType="com.petplatform.event.core.mapper.OutboxRowEntity">
         SELECT id,event_id,event_type,event_version,occurred_at,aggregate_type,
                aggregate_id,trace_id,payload,retry_count
         FROM integration_event_outbox
-        WHERE status = 'NEW'
+        WHERE (status = 'NEW' AND (next_retry_at IS NULL OR next_retry_at &lt;= NOW(3)))
            OR (status = 'FAILED' AND next_retry_at &lt;= NOW(3))
            OR (status = 'PUBLISHING' AND lease_until &lt; NOW(3))
         ORDER BY created_at ASC, id ASC
@@ -19,7 +22,7 @@
 
     <update id="updateClaim">
         UPDATE integration_event_outbox SET status='PUBLISHING',lease_owner=#{owner},
-        lease_until=TIMESTAMPADD(MICROSECOND,#{micros},NOW(3))
+        lease_until=TIMESTAMPADD(MICROSECOND,#{micros},NOW(3)),next_retry_at=NULL
         WHERE id=#{id}
     </update>
 
@@ -41,8 +44,11 @@
         WHERE id=#{id} AND status='PUBLISHING' AND lease_owner=#{owner} AND lease_until&gt;=NOW(3)
     </update>
 
-    <update id="updateRelease">
-        UPDATE integration_event_outbox SET status='NEW',lease_owner=NULL,lease_until=NULL
+    <!-- No consumer registered on this node: back to NEW, but not claimable until next_retry_at,
+         so the head of the queue moves on to events that do have consumers. -->
+    <update id="updateDefer">
+        UPDATE integration_event_outbox SET status='NEW',lease_owner=NULL,lease_until=NULL,
+        next_retry_at=TIMESTAMPADD(MICROSECOND,#{micros},NOW(3))
         WHERE id=#{id} AND status='PUBLISHING' AND lease_owner=#{owner} AND lease_until&gt;=NOW(3)
     </update>
 
